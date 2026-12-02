@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { dashboardDates } from './dashboardDates';
@@ -11,7 +11,7 @@ mocks.get.mockResolvedValue(fixture);
 afterEach(cleanup);
 it('shows overview without company configuration forms', async () => {
   render(<MemoryRouter><AdminDashboardPage /></MemoryRouter>);
-  expect(await screen.findByText('Top doanh nghiệp sử dụng token')).toBeTruthy();
+  expect(await screen.findByText('Top 5 doanh nghiệp sử dụng token')).toBeTruthy();
   expect(screen.queryByText('HR đang hoạt động')).toBeNull();
   expect(screen.queryByRole('region', { name: 'Quản lý gói và token' })).toBeNull();
 });
@@ -19,7 +19,7 @@ it('shows overview without company configuration forms', async () => {
 it('A7 resets every filter to the inclusive seven-day Vietnam range', async () => {
   mocks.get.mockResolvedValue(fixture);
   render(<MemoryRouter><AdminDashboardPage /></MemoryRouter>);
-  await screen.findByText('Top doanh nghiệp sử dụng token');
+  await screen.findByText('Top 5 doanh nghiệp sử dụng token');
   fireEvent.change(screen.getByLabelText('Khoảng thời gian AI'), { target: { value: '30d' } });
   fireEvent.change(screen.getByLabelText('Từ ngày'), { target: { value: '2026-01-01' } });
   fireEvent.click(screen.getByRole('button', { name: 'Xóa lọc' }));
@@ -29,4 +29,13 @@ it('A7 resets every filter to the inclusive seven-day Vietnam range', async () =
 });
 it('A7 uses the Vietnam calendar near UTC midnight', () => {
   expect(dashboardDates(7, new Date('2026-12-01T18:00:00Z'))).toEqual({ from: '2026-11-26', to: '2026-12-02' });
+});
+
+it('A6 shows only the five largest companies by token usage', async () => {
+  mocks.get.mockResolvedValue({ ...fixture, enterprises: Array.from({ length: 8 }, (_, index) => ({ id: String(index), companyName: `Company ${index}`, inputTokens: index * 1000, outputTokens: 0, thinkingTokens: 0 })) });
+  render(<MemoryRouter><AdminDashboardPage /></MemoryRouter>);
+  const top = await screen.findByRole('region', { name: 'Top 5 token' });
+  expect(within(top).getAllByRole('link')).toHaveLength(6);
+  expect(within(top).getAllByRole('link')[0].textContent).toContain('Company 7');
+  expect(within(top).queryByText('Company 2')).toBeNull();
 });

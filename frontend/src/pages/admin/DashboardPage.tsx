@@ -71,12 +71,13 @@ export function AdminDashboardPage() {
         </>}
       </section>
       <section className={panel}><h2 className="text-lg font-bold">Gói sắp hết hạn</h2>{enterprises.filter((row) => row.subscription?.endsAt && new Date(row.subscription.endsAt).getTime() >= Date.now() && new Date(row.subscription.endsAt).getTime() <= Date.now() + 7 * 86400000).map((row) => <Link key={row.id} className="mt-3 block text-sm text-amber-700" to={`/admin/companies?companyId=${row.id}`}>{row.companyName} · {new Date(row.subscription!.endsAt!).toLocaleDateString('vi-VN')}</Link>)}{!enterprises.some((row) => row.subscription?.endsAt && new Date(row.subscription.endsAt).getTime() >= Date.now() && new Date(row.subscription.endsAt).getTime() <= Date.now() + 7 * 86400000) && <p className="mt-3 text-sm text-slate-500">Không có gói hết hạn trong 7 ngày tới.</p>}</section>
-      <section className={panel}><h2 className="text-lg font-bold">Top doanh nghiệp sử dụng token</h2>
-        {enterprises.filter((row) => row.id).sort((a, b) => b.inputTokens + b.outputTokens + (b.thinkingTokens ?? 0) - a.inputTokens - a.outputTokens - (a.thinkingTokens ?? 0)).slice(0, 10).map((row) => {
+      <section aria-label="Top 5 token" className={panel}><h2 className="text-lg font-bold">Top 5 doanh nghiệp sử dụng token</h2>
+        {enterprises.filter((row) => row.id).sort((a, b) => b.inputTokens + b.outputTokens + (b.thinkingTokens ?? 0) - a.inputTokens - a.outputTokens - (a.thinkingTokens ?? 0)).slice(0, 5).map((row) => {
           const tokens = row.inputTokens + row.outputTokens + (row.thinkingTokens ?? 0);
           const maximum = Math.max(1, ...enterprises.map((item) => item.inputTokens + item.outputTokens + (item.thinkingTokens ?? 0)));
           return <Link key={row.id} to={`/admin/companies?companyId=${row.id}`} className="mt-4 block rounded-lg p-2 hover:bg-blue-50"><div className="mb-1 flex justify-between gap-3 text-sm"><span className="font-medium">{row.companyName}</span><span>{number(tokens)} token</span></div><div className="h-3 rounded-full bg-slate-100"><div className="h-3 rounded-full bg-blue-600" style={{ width: `${tokens / maximum * 100}%` }} /></div></Link>;
         })}
+        <Link to="/admin/plans?tab=companies" className="mt-4 inline-block text-sm font-semibold text-blue-700">Xem tất cả</Link>
         {enterprises.length === 0 && <p className="py-8 text-center text-slate-500">Chưa có tài khoản doanh nghiệp.</p>}
       </section>
     </>}
