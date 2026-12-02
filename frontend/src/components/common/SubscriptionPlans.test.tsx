@@ -9,16 +9,15 @@ vi.mock('../../services/subscriptionApi', () => ({ updateSubscription: mocks.upd
 vi.mock('./TokenPanels', () => ({ CompanyTokenPanel: () => <div>Token các HR</div>, TokenHistoryPanel: () => null }));
 const config = { name: 'FREE' as const, tokenLimit: 100000, cycleDays: 30, maxCvPerCall: 1, maxOutputTokens: 4096, version: 1, maxPages: 2, maxCharacters: 3000 };
 const subscription: Subscription = { ...config, companyId: 'co', billingCycle: 'MONTHLY', endsAt: null, bulk: false, used: 90000, remaining: 9000, reservedTokens: 1000, periodStart: '2026-11-01T00:00:00Z', periodEnd: '2026-12-01T00:00:00Z' };
-beforeEach(() => { mocks.plans.mockResolvedValue([config]); mocks.prices.mockResolvedValue([]); mocks.update.mockResolvedValue({}); });
+beforeEach(() => { mocks.plans.mockResolvedValue([config]); mocks.prices.mockResolvedValue([]); mocks.update.mockResolvedValue({}); mocks.audit.mockResolvedValue({ data: { data: [], total: 0, page: 1, limit: 20 } }); });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
-it('renders readable audit history without internal identifiers or unnecessary pagination', async () => {
+it('N1 renders readable history immediately without a collapse control', async () => {
   mocks.audit.mockResolvedValue({ data: { total: 1, data: [{ id: 'change', createdAt: '2026-11-26T10:00:00Z', actorId: 'SYSTEM_MIGRATION', action: 'PLAN_CONFIG', targetId: 'PLUS', reason: 'Internal migration details', after: { monthlyPriceVnd: 100000 } }] } });
   render(<BillingAuditPanel refresh={0} scope="system" />);
-  const details = screen.getByText('Nhật ký bảng giá hệ thống').closest('details')!;
-  details.open = true; fireEvent(details, new Event('toggle'));
-  expect(await screen.findByText('Cập nhật cấu hình gói · PLUS')).toBeTruthy();
+  expect(screen.getByText('Nhật ký bảng giá hệ thống').closest('details')).toBeNull();
+  expect(await screen.findByText('Cấu hình gói · PLUS')).toBeTruthy();
   expect(screen.queryByText(/SYSTEM_MIGRATION|PLAN_CONFIG|monthlyPriceVnd|Internal migration details/)).toBeNull();
-  expect(screen.queryByRole('navigation', { name: 'Phân trang lịch sử thay đổi' })).toBeNull();
+  expect(screen.getByRole('textbox', { name: 'Số trang' })).toBeTruthy();
 });
 it('does not render the removed HR dashboard block', () => {
   render(<SubscriptionPlans subscription={subscription} />);
@@ -64,9 +63,8 @@ it('requires a changed plan or renewal date as well as a reason', () => {
 it('keeps company history scoped to the selected company', async () => {
   mocks.audit.mockResolvedValue({ data: { total: 0, data: [] } });
   render(<SubscriptionPlans subscription={subscription} admin />);
-  const details = screen.getByText('Lịch sử thay đổi gói của doanh nghiệp').closest('details')!;
-  details.open = true; fireEvent(details, new Event('toggle'));
-  await waitFor(() => expect(mocks.audit).toHaveBeenCalledWith('/admin/billing-audit', expect.objectContaining({ params: { page: 1, scope: 'company', companyId: 'co' } })));
+  expect(screen.getByText('Lịch sử thay đổi gói của doanh nghiệp').closest('details')).toBeNull();
+  await waitFor(() => expect(mocks.audit).toHaveBeenCalledWith('/admin/billing-audit', expect.objectContaining({ params: { page: 1, limit: 20, scope: 'company', companyId: 'co' } })));
   expect(mocks.plans).not.toHaveBeenCalled();
 });
 

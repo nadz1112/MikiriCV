@@ -106,6 +106,38 @@ describe.skipIf(process.env.RUN_BILLING_INTEGRATION !== '1')('token billing with
     expect(new Date(fallback.data[0].lastActivityAt).toISOString()).toBe('2026-06-01T00:00:00.000Z');
   });
 
+  it('N1 paginates the combined audit and applies company, action, actor and Vietnam date filters', async () => {
+    await db.user.update({ where: { id: admin }, data: { fullName: 'N1 Quản trị nhật ký' } });
+    const kinds = ['COMPANY_PLAN', 'PLAN_CONFIG', 'PRICE_VERSION'];
+    await db.billingAudit.createMany({ data: Array.from({ length: 25 }, (_, index) => ({ actorId: admin, action: kinds[index % 3], targetId: index % 3 === 0 ? company : index % 3 === 1 ? 'FREE' : 'test-model', before: { plan: 'FREE' }, after: { plan: 'PLUS' }, reason: `N1 audit ${index}`, operationKey: randomUUID(), createdAt: new Date((index < 12 ? '2026-11-30T16:00:00.' : '2026-11-30T18:00:00.') + String(index).padStart(3, '0') + 'Z') })) });
+    const foreignCompany = (await db.user.findUniqueOrThrow({ where: { id: foreign } })).companyId!;
+    await db.billingAudit.create({ data: { actorId: foreign, action: 'COMPANY_PLAN', targetId: foreignCompany, after: { plan: 'PLUS' }, reason: 'N1 another company', operationKey: randomUUID(), createdAt: new Date('2026-12-01T22:00:00Z') } });
+    const quota = await billing.getAccountQuota(a);
+    await db.tokenLedger.create({ data: { walletId: quota.walletId, actorId: admin, kind: 'ADJUST', amount: 100, reason: 'N1 historical adjustment', operationKey: randomUUID(), createdAt: new Date('2026-12-01T03:00:00Z') } });
+    const audit = async (query = '') => {
+      const response = await request(admin, `/admin/billing-audit?${query}`, 'GET', undefined, 'ADMIN');
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const first = await audit(); const second = await audit('page=2');
+    expect(first).toMatchObject({ total: 27, page: 1, limit: 20 });
+    expect(first.data).toHaveLength(20); expect(second.data).toHaveLength(7);
+    const ids = first.data.map((row: { id: string }) => row.id);
+    expect(second.data.every((row: { id: string }) => !ids.includes(row.id))).toBe(true);
+    const dates = first.data.map((row: { createdAt: string }) => new Date(row.createdAt).getTime());
+    expect(dates).toEqual([...dates].sort((x, y) => y - x));
+    expect((await audit(`companyId=${company}`)).total).toBe(10);
+    expect((await audit('action=PLAN_CONFIG')).total).toBe(8);
+    expect((await audit('action=PRICE_VERSION')).total).toBe(8);
+    expect((await audit('action=COMPANY_PLAN')).total).toBe(10);
+    const adjustment = await audit('action=TOKEN_ADJUST');
+    expect(adjustment.total).toBe(1);
+    expect(adjustment.data[0]).toMatchObject({ before: { adjustment: '0' }, after: { adjustment: '100' }, companyId: company });
+    expect((await audit(`actor=${encodeURIComponent('N1 Quản trị')}`)).total).toBe(26);
+    expect((await audit('from=2026-12-01&to=2026-12-01')).total).toBe(14);
+    expect((await request(a, '/admin/billing-audit')).status).toBe(403);
+  });
+
   it('gives each HR the full plan balance and rejects concurrent overspending for only that HR', async () => {
     const initial = await billing.getAccountQuota(a);
     expect(initial).toMatchObject({ tokenLimit: 10000, remaining: 10000, used: 0 });

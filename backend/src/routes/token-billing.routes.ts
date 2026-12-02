@@ -8,6 +8,7 @@ import { releaseTokens, settleTokens } from '../services/token-billing.service.j
 import { auditedChange, billingHistory, companyTokenSummary } from '../services/billing-management.service.js';
 import { getAiBillingInfo } from '../services/ai-pricing.service.js';
 import { env } from '../config/env.js';
+import { billingAuditQuery, listBillingAudit } from '../services/admin-billing-audit.service.js';
 
 const router = Router();
 router.use(requireRole('ADMIN'));
@@ -17,15 +18,7 @@ router.get('/ai-billing', async (_req, res, next) => {
 });
 router.get('/billing-audit', async (req, res, next) => {
   try {
-    const page = z.coerce.number().int().min(1).max(100000).default(1).parse(req.query.page);
-    const scope = z.enum(['system', 'company']).optional().parse(req.query.scope);
-    const companyId = z.string().min(1).max(100).optional().parse(req.query.companyId);
-    if (scope === 'company' && !companyId) throw new AppError(400, 'COMPANY_REQUIRED', 'Cần chọn doanh nghiệp để xem lịch sử.');
-    const where = scope === 'company'
-      ? { action: 'COMPANY_PLAN', targetId: companyId }
-      : scope === 'system' ? { action: { in: ['PLAN_CONFIG', 'PRICE_VERSION'] } } : {};
-    const [data, total] = await Promise.all([prisma.billingAudit.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * 10, take: 10 }), prisma.billingAudit.count({ where })]);
-    res.json({ success: true, data, total, page });
+    res.json({ success: true, ...await listBillingAudit(billingAuditQuery.parse(req.query)) });
   } catch (error) { next(error); }
 });
 router.get('/plans', async (_req, res, next) => {

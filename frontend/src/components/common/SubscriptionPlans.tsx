@@ -1,10 +1,9 @@
 import toast from 'react-hot-toast';
 import { formatNumber } from '../../shared/utils/format';
-import { Pagination } from './Pagination';
+import { AdminAuditLog } from './AdminAuditLog';
 import { useEffect, useRef, useState } from 'react';
 import { billingApi, updateSubscription, type ServicePlan, type Subscription } from '../../services/subscriptionApi';
 import { CompanyTokenPanel } from './TokenPanels';
-import { api } from '../../services/api';
 import { AiBillingPanel, PlanPriceCalculator } from './AiBillingPanel';
 import { PlanNumberInput } from './PlanNumberInput';
 
@@ -119,36 +118,6 @@ function PlanEditor({ plan, onSaved }: { plan: ServicePlan; onSaved: () => void 
   return <form onSubmit={(e) => { e.preventDefault(); if (!saving) void save(); }} className="flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5"><div className="space-y-4"><div className="flex items-center justify-between gap-2"><h4 className="font-bold">Cấu hình {plan.name}</h4><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${plan.name === 'PLUS' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-600'}`}>Phiên bản {plan.version}</span></div>{plan.name === 'PLUS' && <PlanPriceCalculator onApply={(price) => setDraft({ ...draft, monthlyPriceVnd: price })} />}<div className="grid gap-4 sm:grid-cols-2">{fields.map(([key, label, min, max]) => <label key={key} className="text-sm">{label}<PlanNumberInput disabled={key === 'monthlyPriceVnd' && plan.name === 'FREE'} label={`${plan.name} ${label}`} min={min} max={max} value={draft[key] ?? 0} onChange={(value) => setDraft({ ...draft, [key]: value })} />{(key === 'tokenLimit' || key === 'maxOutputTokens') && <span className="mt-1 block text-xs text-slate-500">≈ {formatNumber(draft[key] / 1000000, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} triệu token</span>}{key === 'monthlyPriceVnd' && <span className="mt-1 block text-xs text-slate-500">{formatNumber(draft[key] ?? 0)} VNĐ / tháng</span>}</label>)}<div className="text-sm"><p>Số tài khoản tối đa mỗi công ty</p><p className="mt-1 rounded-lg bg-slate-50 px-3 py-2 font-medium">Không giới hạn</p></div></div></div><div className="space-y-3"><label className="block text-sm">Lý do điều chỉnh<input required minLength={3} maxLength={500} className={field} value={reason} onChange={(e) => setReason(e.target.value)} /></label><button disabled={saving || reason.trim().length < 3} className={`${button} w-full`}>{saving ? 'Đang lưu…' : `Lưu cấu hình ${plan.name}`}</button>{status && <p role="alert" className="text-sm text-red-700">{status}</p>}</div></form>;
 }
 
-const auditActions: Record<string, string> = { PLAN_CONFIG: 'Cập nhật cấu hình gói', PRICE_VERSION: 'Cập nhật đơn giá AI', COMPANY_PLAN: 'Đổi gói doanh nghiệp' };
-function auditValues(value: unknown) {
-  if (!value || typeof value !== 'object') return [];
-  const labels: Record<string, string> = { monthlyPriceVnd: 'Giá / doanh nghiệp / tháng', tokenLimit: 'Token mỗi HR', cycleDays: 'Chu kỳ (ngày)', maxCvPerCall: 'CV mỗi lần chấm', maxOutputTokens: 'Token trả lời tối đa', inputUsd: 'Đơn giá đầu vào (USD/triệu token)', outputUsd: 'Đơn giá đầu ra (USD/triệu token)' };
-  return Object.entries(value).flatMap(([key, amount]) => {
-    if (labels[key] && typeof amount === 'number') return [[labels[key], `${formatNumber(amount)}${key === 'monthlyPriceVnd' ? ' VNĐ' : ''}`]];
-    if (key === 'plan' && typeof amount === 'string') return [['Gói dịch vụ', amount]];
-    if (key === 'billingCycle' && typeof amount === 'string') return [['Chu kỳ thanh toán', amount === 'YEARLY' ? 'Theo năm' : 'Theo tháng']];
-    if (key === 'startsAt' && typeof amount === 'string') return [['Ngày bắt đầu', tokenDate(amount)]];
-    return [];
-  });
-}
-export function BillingAuditPanel({ refresh, scope = 'system', companyId, initiallyOpen = false }: { refresh: number; scope?: 'all' | 'system' | 'company'; companyId?: string; initiallyOpen?: boolean }) {
-  const [entries, setEntries] = useState<Array<{ id: string; createdAt: string; actorId: string; action: string; targetId: string; reason: string; after: unknown }>>([]);
-  const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [error, setError] = useState('');
-  const [open, setOpen] = useState(initiallyOpen);
-  const [loading, setLoading] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const controller = new AbortController();
-    setLoading(true); setError('');
-    void api.get('/admin/billing-audit', { params: { page, ...(scope === 'all' ? {} : { scope }), ...(scope === 'company' ? { companyId } : {}) }, signal: controller.signal }).then((res) => { if (!controller.signal.aborted) { setEntries(res.data.data); setTotal(res.data.total); setError(''); } }).catch(() => { if (!controller.signal.aborted) setError('Không thể tải lịch sử thay đổi.'); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [page, refresh, open, scope, companyId]);
-  return <details open={open} className="rounded-lg border border-slate-200 bg-white p-4" onToggle={(e) => setOpen(e.currentTarget.open)}><summary className="cursor-pointer font-semibold">{scope === 'company' ? 'Lịch sử thay đổi gói của doanh nghiệp' : scope === 'all' ? 'Nhật ký thay đổi' : 'Nhật ký bảng giá hệ thống'}</summary>{error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-    {loading && <p className="mt-3 text-sm text-slate-500">Đang tải lịch sử…</p>}
-    {open && !loading && !error && total === 0 && <p className="mt-3 text-sm text-slate-500">Chưa có thay đổi.</p>}
-    <ul className="mt-3 max-h-80 space-y-3 overflow-auto text-sm">{entries.map((entry) => <li key={entry.id} className="rounded-lg bg-slate-50 p-3"><div className="flex flex-wrap justify-between gap-2"><p className="font-semibold">{auditActions[entry.action] ?? 'Cập nhật cấu hình'}{['FREE', 'PLUS'].includes(entry.targetId) ? ` · ${entry.targetId}` : ''}</p><time className="text-xs text-slate-500">{tokenDate(entry.createdAt)}</time></div><p className="mt-1 text-xs text-slate-500">{entry.actorId === 'SYSTEM_MIGRATION' ? 'Hệ thống · Thiết lập giá demo' : 'Quản trị viên'}</p>{entry.actorId !== 'SYSTEM_MIGRATION' && <p className="mt-2 break-words text-slate-600">{entry.reason}</p>}<dl className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">{auditValues(entry.after).map(([label, value]) => <div key={label} className="flex flex-wrap justify-between gap-x-3"><dt className="text-slate-500">{label}</dt><dd className="font-medium">{value}</dd></div>)}</dl></li>)}</ul>
-    <Pagination page={page} total={total} onChange={setPage} label="Phân trang lịch sử thay đổi" />
-  </details>;
+export function BillingAuditPanel(props: { refresh: number; scope?: 'all' | 'system' | 'company'; companyId?: string; initiallyOpen?: boolean }) {
+  return <AdminAuditLog refresh={props.refresh} scope={props.scope ?? 'system'} companyId={props.companyId} />;
 }
