@@ -27,8 +27,8 @@ router.get('/', async (req, res, next) => {
     const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
     const q = String(req.query.search || '').trim(); const status = req.query.isActive;
     const where = { role: 'ENTERPRISE' as const, ...(status === 'true' || status === 'false' ? { isActive: status === 'true' } : {}), ...(q ? { OR: [{ email: { contains: q, mode: 'insensitive' as const } }, { fullName: { contains: q, mode: 'insensitive' as const } }, { companyName: { contains: q, mode: 'insensitive' as const } }] } : {}) };
-    const [users, total] = await Promise.all([prisma.user.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit, include: { _count: { select: { jobs: true, candidates: true } } } }), prisma.user.count({ where })]);
-    res.json({ success: true, data: users.map(({ passwordHash: _hash, tokenVersion: _version, failedLoginCount: _failedCount, _count, ...user }) => ({ ...safeUser(user), jobCount: _count.jobs, candidateCount: _count.candidates })), total, page, limit });
+    const [users, total] = await Promise.all([prisma.user.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit, include: { _count: { select: { jobs: true, candidates: true } }, company: { select: { plan: true, subscriptionEndsAt: true } } } }), prisma.user.count({ where })]);
+    res.json({ success: true, data: users.map(({ passwordHash: _hash, tokenVersion: _version, failedLoginCount: _failedCount, _count, company, ...user }) => ({ ...safeUser(user), companyPlan: company?.plan ?? null, subscriptionEndsAt: company?.subscriptionEndsAt ?? null, jobCount: _count.jobs, candidateCount: _count.candidates })), total, page, limit });
   } catch (err) { next(err); }
 });
 router.post('/', async (req, res, next) => {

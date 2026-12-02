@@ -61,6 +61,15 @@ async function request(method: string, path: string, body?: unknown, token = coo
 function expectSafe(body: unknown) { expect(JSON.stringify(body)).not.toMatch(/"(password|passwordHash|tokenVersion)":/); }
 
 describe('enterprise account administration over HTTP with a mocked database', () => {
+  it('A8 returns company plan metadata through the admin list without exposing private fields', async () => {
+    mocks.user.findMany.mockResolvedValue([{ ...users.get('hr'), company: { plan: 'PLUS', subscriptionEndsAt: new Date('2027-01-15T00:00:00Z') }, _count: { jobs: 2, candidates: 3 } }]);
+    mocks.user.count.mockResolvedValue(1);
+    const response = await request('GET', '/users');
+    expect(response.status).toBe(200);
+    const body = await response.json(); expectSafe(body);
+    expect(body.data[0]).toMatchObject({ companyPlan: 'PLUS', subscriptionEndsAt: '2027-01-15T00:00:00.000Z' });
+    expect(body.data[0]).not.toHaveProperty('company');
+  });
   it.each([
     ['1345679', 'Mật khẩu tạm cần ít nhất 8 ký tự'],
     ['13456789', 'Mật khẩu tạm phải có ít nhất một chữ cái (A–Z)'],

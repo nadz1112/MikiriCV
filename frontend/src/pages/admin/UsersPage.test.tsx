@@ -196,3 +196,16 @@ it('A2 retains table rows and scroll position while a status refresh is pending'
   expect(screen.queryByText('Đang tải…')).toBeNull();
   expect(scroll).not.toHaveBeenCalled();
 });
+
+it('A8 numbers accounts across pages and separates plan from its expiry', async () => {
+  mocks.get.mockResolvedValue({ data: { data: [{ id: 'hr', fullName: 'HR', companyPlan: 'PLUS', subscriptionEndsAt: '2027-01-15T00:00:00Z', jobCount: 0, candidateCount: 0 }], total: 21 } });
+  render(<UsersPage />);
+  await screen.findByRole('cell', { name: 'HR' });
+  fireEvent.change(screen.getByLabelText('Số trang'), { target: { value: '2' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Đi' }));
+  await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith('/users', expect.objectContaining({ params: expect.objectContaining({ page: 2 }) })));
+  expect(screen.getByRole('cell', { name: '11' })).toBeTruthy();
+  expect(screen.getByRole('columnheader', { name: 'Gói' })).toBeTruthy();
+  expect(screen.getByRole('columnheader', { name: 'Hạn gói' })).toBeTruthy();
+  expect(screen.getByRole('cell', { name: 'PLUS' })).toBeTruthy();
+});
