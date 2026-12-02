@@ -209,3 +209,11 @@ it('A8 numbers accounts across pages and separates plan from its expiry', async 
   expect(screen.getByRole('columnheader', { name: 'Hạn gói' })).toBeTruthy();
   expect(screen.getByRole('cell', { name: 'PLUS' })).toBeTruthy();
 });
+
+it('A9 combines a plan filter with the existing account search', async () => {
+  render(<UsersPage />);
+  await screen.findByText('Chưa có tài khoản doanh nghiệp.');
+  fireEvent.change(screen.getByLabelText('Lọc theo gói'), { target: { value: 'PLUS' } });
+  fireEvent.change(screen.getByPlaceholderText('Tìm tên, email hoặc công ty'), { target: { value: 'alpha' } });
+  await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/users', expect.objectContaining({ params: expect.objectContaining({ plan: 'PLUS', search: 'alpha', page: 1 }) })));
+});

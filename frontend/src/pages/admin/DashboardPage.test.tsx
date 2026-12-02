@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { dashboardDates } from './dashboardDates';
 import { AdminDashboardPage } from './DashboardPage';
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock('../../services/subscriptionApi', () => ({ billingApi: { info: async () => ({ status: 'FREE' }) } }));
 const fixture = { overview: { activeUsers: 0, lockedUsers: 0 }, ai: { inputTokens: 0, outputTokens: 0, actualCostUsd: '0', calls: 0, daily: [] }, enterprises: [] };
 vi.mock('../../services/adminDashboardApi', () => ({ getAdminDashboard: mocks.get }));
 mocks.get.mockResolvedValue(fixture);

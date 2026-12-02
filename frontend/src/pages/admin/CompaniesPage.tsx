@@ -1,4 +1,5 @@
 import { AdminDrawer } from './AdminDrawer';
+import { AiCostNotice } from './AiCostNotice';
 import { formatNumber, formatCurrency } from '../../shared/utils/format';
 import { Pagination } from '../../components/common/Pagination';
 import { useSearchParams } from 'react-router-dom';
@@ -83,7 +84,7 @@ export function CompaniesPage({ managementOnly = false, drawer = false }: { mana
         <div className="my-4 grid gap-4 sm:grid-cols-2"><div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Token suy luận</p><p className="mt-2 text-xl font-bold">{number(data.ai.thinkingTokens ?? 0)}</p></div><div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Chi phí AI đã ghi nhận theo phiên bản đơn giá (USD)</p><p className="mt-2 text-xl font-bold">{recordedCost(data.ai.actualCostUsd)}</p><p className="mt-1 text-xs text-slate-500">{data.ai.callsWithoutPrice ?? 0} lần gọi chưa xác định chi phí; tổng trên có thể chưa đầy đủ.</p></div></div>
 
 
-        <AdminUsageCharts ai={data.ai} showCost /></>}
+        <AiCostNotice unknownCalls={data.ai.callsWithoutPrice} missingTokens={data.ai.callsWithoutTokenData} /><AdminUsageCharts ai={data.ai} showCost /></>}
         {tab === 'plan' && tokenError && <p role="alert" className="mt-4 text-sm text-red-700">{tokenError}<button onClick={() => setRetry((value) => value + 1)} className="ml-2 underline">Tải lại tiến độ</button></p>}
         {tab !== "usage" && <SubscriptionPlans key={companyId} admin view={tab === "accounts" ? "accounts" : "plan"} subscription={selected?.subscription} tokenUsage={tokenUsage} onUpdated={() => setRetry((value) => value + 1)} />}</> : null;
   return <div className="space-y-6 bg-[#F8FAFC] text-slate-900">

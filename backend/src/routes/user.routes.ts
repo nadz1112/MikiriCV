@@ -16,9 +16,10 @@ const temporaryPasswordSchema = z.string()
   .regex(/[A-Za-z]/, 'Mật khẩu tạm phải có ít nhất một chữ cái (A–Z)')
   .regex(/\d/, 'Mật khẩu tạm phải có ít nhất một chữ số');
 
-router.get('/companies', async (_req, res, next) => {
+router.get('/companies', async (req, res, next) => {
   try {
-    res.json({ success: true, data: await prisma.company.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }) });
+    const plan = z.enum(['FREE', 'PLUS']).optional().parse(req.query.plan);
+    res.json({ success: true, data: await prisma.company.findMany({ where: plan ? { plan } : {}, select: { id: true, name: true, plan: true }, orderBy: { name: 'asc' } }) });
   } catch (err) { next(err); }
 });
 
@@ -26,7 +27,8 @@ router.get('/', async (req, res, next) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
     const q = String(req.query.search || '').trim(); const status = req.query.isActive;
-    const where = { role: 'ENTERPRISE' as const, ...(status === 'true' || status === 'false' ? { isActive: status === 'true' } : {}), ...(q ? { OR: [{ email: { contains: q, mode: 'insensitive' as const } }, { fullName: { contains: q, mode: 'insensitive' as const } }, { companyName: { contains: q, mode: 'insensitive' as const } }] } : {}) };
+    const { plan, companyId } = z.object({ plan: z.enum(['FREE', 'PLUS']).optional(), companyId: z.string().trim().min(1).max(100).optional() }).parse(req.query);
+    const where = { role: 'ENTERPRISE' as const, ...(companyId ? { companyId } : {}), ...(plan ? { company: { is: { plan } } } : {}), ...(status === 'true' || status === 'false' ? { isActive: status === 'true' } : {}), ...(q ? { OR: [{ email: { contains: q, mode: 'insensitive' as const } }, { fullName: { contains: q, mode: 'insensitive' as const } }, { companyName: { contains: q, mode: 'insensitive' as const } }] } : {}) };
     const [users, total] = await Promise.all([prisma.user.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit, include: { _count: { select: { jobs: true, candidates: true } }, company: { select: { plan: true, subscriptionEndsAt: true } } } }), prisma.user.count({ where })]);
     res.json({ success: true, data: users.map(({ passwordHash: _hash, tokenVersion: _version, failedLoginCount: _failedCount, _count, company, ...user }) => ({ ...safeUser(user), companyPlan: company?.plan ?? null, subscriptionEndsAt: company?.subscriptionEndsAt ?? null, jobCount: _count.jobs, candidateCount: _count.candidates })), total, page, limit });
   } catch (err) { next(err); }

@@ -61,6 +61,18 @@ async function request(method: string, path: string, body?: unknown, token = coo
 function expectSafe(body: unknown) { expect(JSON.stringify(body)).not.toMatch(/"(password|passwordHash|tokenVersion)":/); }
 
 describe('enterprise account administration over HTTP with a mocked database', () => {
+  it('A9 combines plan, company, status and search filters before pagination', async () => {
+    mocks.user.findMany.mockResolvedValue([]); mocks.user.count.mockResolvedValue(0);
+    expect((await request('GET', '/users?plan=PLUS&companyId=company-a&isActive=false&search=alpha&page=2&limit=10')).status).toBe(200);
+    const where = expect.objectContaining({ role: 'ENTERPRISE', companyId: 'company-a', company: { is: { plan: 'PLUS' } }, isActive: false, OR: expect.any(Array) });
+    expect(mocks.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where, skip: 10, take: 10 }));
+    expect(mocks.user.count).toHaveBeenCalledWith({ where });
+  });
+  it('A9 rejects unknown plans and keeps the list restricted to ADMIN', async () => {
+    expect((await request('GET', '/users?plan=INVALID')).status).toBe(400);
+    expect(mocks.user.findMany).not.toHaveBeenCalled();
+    expect((await request('GET', '/users?plan=PLUS', undefined, cookie('hr'))).status).toBe(403);
+  });
   it('A8 returns company plan metadata through the admin list without exposing private fields', async () => {
     mocks.user.findMany.mockResolvedValue([{ ...users.get('hr'), company: { plan: 'PLUS', subscriptionEndsAt: new Date('2027-01-15T00:00:00Z') }, _count: { jobs: 2, candidates: 3 } }]);
     mocks.user.count.mockResolvedValue(1);
