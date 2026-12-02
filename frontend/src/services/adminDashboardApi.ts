@@ -8,6 +8,7 @@ export interface HrActivity {
   matchCount: number; inputTokens: number; outputTokens: number; calls: number;
 }
 export interface EnterpriseActivity {
+  lastActivityAt?: string | null;
   thinkingTokens?: number;
   actualCostUsd?: string | null;
   simulatedCostVnd?: number;
@@ -27,6 +28,9 @@ export interface EnterpriseActivity {
   members: HrActivity[];
 }
 export interface AdminDashboard {
+  companyPagination?: { page: number; limit: number; total: number; totalCompanies: number; compact: boolean };
+  selectedEnterprise?: EnterpriseActivity | null;
+  topTokenEnterprises?: EnterpriseActivity[];
   range: DashboardRange;
   aiUsageSince: string | null;
   overview: { totalUsers: number; activeUsers: number; lockedUsers: number; totalJobs: number; totalCandidates: number; failedCandidates: number; totalMatches: number };
@@ -41,7 +45,8 @@ export interface AdminDashboard {
   };
   enterprises: EnterpriseActivity[];
 }
-export async function getAdminDashboard(range: DashboardRange, signal?: AbortSignal, companyId?: string, period?: { from: string; to: string }): Promise<AdminDashboard> {
-  const response = await httpClient.get<{ success: boolean; data: AdminDashboard }>('/admin/dashboard', { params: { range, companyId, ...period }, signal });
+export interface DashboardCompanyQuery { companyPage?: number; companySearch?: string; companyView?: 'default' | 'all'; companyLimit?: number; companyPlan?: string; companySort?: 'recentActivity' | 'name' }
+export async function getAdminDashboard(range: DashboardRange, signal?: AbortSignal, companyId?: string, period?: { from: string; to: string }, companies?: DashboardCompanyQuery): Promise<AdminDashboard> {
+  const response = await httpClient.get<{ success: boolean; data: AdminDashboard }>('/admin/dashboard', { params: { range, companyId, ...period, ...companies }, signal });
   return response.data.data;
 }

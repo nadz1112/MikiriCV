@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { UsersPage } from './UsersPage';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn() }));
 vi.mock('../../services/api', () => ({ api: mocks }));
 beforeEach(() => {
   vi.resetAllMocks();
@@ -167,4 +167,67 @@ it('refreshes HR activity on focus without overwriting the open edit draft', asy
   expect(screen.getByRole('cell', { name: '5' })).toBeTruthy();
   expect(name.value).toBe('Bản nháp chưa lưu');
   expect(mocks.put).not.toHaveBeenCalled();
+});
+
+ it('A1 uses free text company inputs without a native dropdown', async () => {
+  const { dialog } = await openForm();
+  const input = within(dialog).getByLabelText('Tên công ty') as HTMLInputElement;
+  expect(input.type).toBe('text');
+  expect(input.hasAttribute('list')).toBe(false);
+  expect(document.querySelector('datalist')).toBeNull();
+});
+
+it('A4 omits the redundant multi-account explanation', () => {
+  render(<UsersPage />);
+  expect(screen.queryByText(/Mỗi doanh nghiệp có thể có nhiều tài khoản HR/)).toBeNull();
+});
+
+it('A2 retains table rows and scroll position while a status refresh is pending', async () => {
+  const account = { id: 'hr', fullName: 'HR tại chỗ', companyName: 'Công ty', isActive: true, jobCount: 1, candidateCount: 2 };
+  mocks.get.mockResolvedValue({ data: { data: [account], total: 1 } });
+  mocks.patch.mockResolvedValue({});
+  render(<UsersPage />);
+  await screen.findByRole('cell', { name: 'HR tại chỗ' });
+  const scroll = vi.spyOn(window, 'scrollTo');
+  mocks.get.mockImplementation(() => new Promise(() => {}));
+  fireEvent.click(screen.getByRole('button', { name: 'Khóa' }));
+  await waitFor(() => expect(mocks.patch).toHaveBeenCalled());
+  expect(screen.getByRole('cell', { name: 'HR tại chỗ' })).toBeTruthy();
+  expect(screen.queryByText('Đang tải…')).toBeNull();
+  expect(scroll).not.toHaveBeenCalled();
+});
+
+it('A8 numbers accounts across pages and separates plan from its expiry', async () => {
+  mocks.get.mockResolvedValue({ data: { data: [{ id: 'hr', fullName: 'HR', companyPlan: 'PLUS', subscriptionEndsAt: '2027-01-15T00:00:00Z', jobCount: 0, candidateCount: 0 }], total: 21 } });
+  render(<UsersPage />);
+  await screen.findByRole('cell', { name: 'HR' });
+  fireEvent.change(screen.getByLabelText('Số trang'), { target: { value: '2' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Đi' }));
+  await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith('/users', expect.objectContaining({ params: expect.objectContaining({ page: 2 }) })));
+  expect(screen.getByRole('cell', { name: '11' })).toBeTruthy();
+  expect(screen.getByRole('columnheader', { name: 'Gói' })).toBeTruthy();
+  expect(screen.getByRole('columnheader', { name: 'Hạn gói' })).toBeTruthy();
+  expect(screen.getByRole('cell', { name: 'PLUS' })).toBeTruthy();
+});
+
+it('A9 combines a plan filter with the existing account search', async () => {
+  render(<UsersPage />);
+  await screen.findByText('Chưa có tài khoản doanh nghiệp.');
+  fireEvent.change(screen.getByLabelText('Lọc theo gói'), { target: { value: 'PLUS' } });
+  fireEvent.change(screen.getByPlaceholderText('Tìm tên, email hoặc công ty'), { target: { value: 'alpha' } });
+  await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/users', expect.objectContaining({ params: expect.objectContaining({ plan: 'PLUS', search: 'alpha', page: 1 }) })));
+});
+
+it('places the plan filter next to status and removes the separate company picker', async () => {
+  render(<UsersPage />);
+  await screen.findByText('Chưa có tài khoản doanh nghiệp.');
+  expect(screen.queryByRole('combobox', { name: 'Lọc công ty' })).toBeNull();
+  const filters = screen.getByRole('group', { name: 'Bộ lọc tài khoản' });
+  const status = within(filters).getByRole('combobox', { name: 'Lọc trạng thái' });
+  const plan = within(filters).getByRole('combobox', { name: 'Lọc theo gói' });
+  expect(status.nextElementSibling?.contains(plan)).toBe(true);
+  fireEvent.change(status, { target: { value: 'false' } });
+  fireEvent.change(plan, { target: { value: 'PLUS' } });
+  await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith('/users', expect.objectContaining({ params: expect.objectContaining({ isActive: 'false', plan: 'PLUS' }) })));
+  expect(mocks.get.mock.calls[mocks.get.mock.calls.length - 1]?.[1].params).not.toHaveProperty('companyId');
 });

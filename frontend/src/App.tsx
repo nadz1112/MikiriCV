@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Toaster } from 'react-hot-toast';
+import { AppToaster } from './components/common/AppToaster';
 import { Navbar } from './components/common/Navbar';
 import { DashboardPage } from './pages/DashboardPage';
 import { JobsPage } from './pages/JobsPage';
@@ -11,6 +11,7 @@ import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { UsersPage } from './pages/admin/UsersPage';
 import { AdminDashboardPage } from './pages/admin/DashboardPage';
 import { CompaniesPage } from './pages/admin/CompaniesPage';
+import { PlansPage } from './pages/admin/PlansPage';
 import { useAuthStore } from './features/auth/authStore';
 import { useSubscriptionStore } from './features/subscription/subscriptionStore';
 import { useAutoRefresh } from './shared/hooks/useAutoRefresh';
@@ -55,18 +56,7 @@ function AppRoutes() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 font-['Inter',sans-serif] text-slate-900 w-full">
-      <Toaster
-        position="top-right"
-        toastOptions={{
-          duration: 3500,
-          style: {
-            background: '#1e293b',
-            color: '#f8fafc',
-            fontSize: '13px',
-            borderRadius: '12px',
-          },
-        }}
-      />
+      <AppToaster admin={user?.role === 'ADMIN'} />
       <Navbar />
       {user?.role === 'ENTERPRISE' && <AccountDialogs />}
       <main className="flex-1 w-full mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 2xl:px-16 py-6 sm:py-8 max-w-[1920px]">
@@ -78,6 +68,7 @@ function AppRoutes() {
           <Route element={<ProtectedRoute roles={['ADMIN']} />}>
             <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
             <Route path="/admin/companies" element={<CompaniesPage />} />
+            <Route path="/admin/plans" element={<PlansPage />} />
             <Route path="/admin/users" element={<UsersPage />} />
           </Route>
           <Route element={<ProtectedRoute />}>

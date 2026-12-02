@@ -7,6 +7,7 @@ import { subscriptionDto } from '../services/subscription.service.js';
 import { AppError } from '../common/errors/app-error.js';
 import { auditedChange } from '../services/billing-management.service.js';
 import { subscriptionEnd } from '../services/subscription-period.js';
+import { companyListQuery } from '../services/admin-company-directory.service.js';
 
 const router = Router();
 const dashboardQuery = z.object({ range: z.enum(['7d', '30d', 'all']).default('7d'), companyId: z.string().min(1).max(100).optional(), from: z.string().date().optional(), to: z.string().date().optional() }).refine((v) => (!v.from && !v.to) || Boolean(v.from && v.to && v.from <= v.to && new Date(v.to).getTime() - new Date(v.from).getTime() <= 366 * 86400000), 'Khoảng ngày không hợp lệ hoặc vượt 366 ngày');
@@ -30,7 +31,8 @@ router.patch('/companies/:id/subscription', async (req, res, next) => {
 router.get('/dashboard', async (req, res, next) => {
   try {
     const { range, companyId, from, to } = dashboardQuery.parse(req.query);
-    res.json({ success: true, data: await getAdminDashboard(range, companyId, from && to ? { from, to } : undefined) });
+    const companyQuery = companyListQuery.parse({ page: req.query.companyPage, search: req.query.companySearch, view: req.query.companyView, limit: req.query.companyLimit, sort: req.query.companySort, plan: req.query.companyPlan });
+    res.json({ success: true, data: await getAdminDashboard(range, companyId, from && to ? { from, to } : undefined, companyQuery) });
   } catch (error) { next(error); }
 });
 export default router;
