@@ -217,3 +217,17 @@ it('A9 combines a plan filter with the existing account search', async () => {
   fireEvent.change(screen.getByPlaceholderText('Tìm tên, email hoặc công ty'), { target: { value: 'alpha' } });
   await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/users', expect.objectContaining({ params: expect.objectContaining({ plan: 'PLUS', search: 'alpha', page: 1 }) })));
 });
+
+it('places the plan filter next to status and removes the separate company picker', async () => {
+  render(<UsersPage />);
+  await screen.findByText('Chưa có tài khoản doanh nghiệp.');
+  expect(screen.queryByRole('combobox', { name: 'Lọc công ty' })).toBeNull();
+  const filters = screen.getByRole('group', { name: 'Bộ lọc tài khoản' });
+  const status = within(filters).getByRole('combobox', { name: 'Lọc trạng thái' });
+  const plan = within(filters).getByRole('combobox', { name: 'Lọc theo gói' });
+  expect(status.nextElementSibling?.contains(plan)).toBe(true);
+  fireEvent.change(status, { target: { value: 'false' } });
+  fireEvent.change(plan, { target: { value: 'PLUS' } });
+  await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith('/users', expect.objectContaining({ params: expect.objectContaining({ isActive: 'false', plan: 'PLUS' }) })));
+  expect(mocks.get.mock.calls[mocks.get.mock.calls.length - 1]?.[1].params).not.toHaveProperty('companyId');
+});
