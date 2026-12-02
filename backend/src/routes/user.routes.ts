@@ -65,9 +65,16 @@ router.patch('/:id/status', async (req, res, next) => {
   try {
     if (req.params.id === req.user!.id) throw failure('CANNOT_MODIFY_SELF', 409, 'Không thể tự khóa tài khoản của bạn');
     const { isActive } = z.object({ isActive: z.boolean() }).parse(req.body);
-    const target = await prisma.user.findUnique({ where: { id: req.params.id }, select: { role: true } });
-    if (!target || target.role !== 'ENTERPRISE') throw failure('USER_NOT_FOUND', 404, 'Không tìm thấy tài khoản');
-    const user = await prisma.user.update({ where: { id: req.params.id }, data: { isActive, ...(isActive ? {} : { tokenVersion: { increment: 1 } }) } });
+    const user = await prisma.$transaction(async (tx) => {
+      // A conditional update also serializes racing requests for the same transition.
+      const changed = await tx.user.updateMany({ where: { id: req.params.id, role: 'ENTERPRISE', isActive: !isActive }, data: { isActive, ...(isActive ? {} : { tokenVersion: { increment: 1 } }) } });
+      if (changed.count === 0) {
+        const target = await tx.user.findUnique({ where: { id: req.params.id }, select: { role: true } });
+        if (!target || target.role !== 'ENTERPRISE') throw failure('USER_NOT_FOUND', 404, 'Không tìm thấy tài khoản');
+        throw failure('ACCOUNT_STATUS_UNCHANGED', 409, isActive ? 'Tài khoản đang hoạt động, không cần mở khóa.' : 'Tài khoản đã bị khóa, không cần khóa lại.');
+      }
+      return tx.user.findUniqueOrThrow({ where: { id: req.params.id } });
+    });
     res.json({ success: true, data: safeUser(user) });
   } catch (err) { next(err); }
 });

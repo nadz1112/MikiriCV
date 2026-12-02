@@ -30,7 +30,8 @@ export function CompanyTokenPanel({ companyId, admin = false, refresh = 0 }: { c
     if (!checked.length || saving) return;
     setSaving(true); setError('');
     try {
-      for (const id of checked) await api.patch(`/users/${encodeURIComponent(id)}/status`, { isActive });
+      const targets = data?.accounts.filter((account) => checked.includes(account.id) && account.isActive !== isActive) ?? [];
+      for (const account of targets) await api.patch(`/users/${encodeURIComponent(account.id)}/status`, { isActive });
       setChecked([]);
       setPendingStatus(null); toast.success('Đã cập nhật trạng thái các tài khoản.');
     } catch { setError('Một số tài khoản chưa cập nhật được. Kiểm tra trạng thái và thử lại.'); }

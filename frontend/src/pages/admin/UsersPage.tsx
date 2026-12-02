@@ -107,7 +107,11 @@ export function UsersPage() {
       toast.success('Đã cập nhật trạng thái tài khoản.');
       setUsers((current) => current.map((row) => row.id === user.id ? { ...row, isActive: !user.isActive } : row));
       await load(true);
-    } catch { setError('Không thể cập nhật trạng thái tài khoản. Vui lòng thử lại.'); }
+    } catch (cause) {
+      const response = (cause as { response?: { status?: number; data?: { error?: { message?: string } } } }).response;
+      if (response?.status === 409) await load(true);
+      setError(response?.data?.error?.message || 'Không thể cập nhật trạng thái tài khoản. Vui lòng thử lại.');
+    }
     finally { setPendingUser(''); }
   };
   const edit = (user: Enterprise) => { setEditTarget(user); setEditForm({ fullName: user.fullName, companyName: user.companyName || '' }); setEditError(''); };

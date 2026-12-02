@@ -4,7 +4,7 @@ import bcrypt from 'bcrypt';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-const mocks = vi.hoisted(() => ({ user: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), findMany: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() }, unlink: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), findMany: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), delete: vi.fn() }, unlink: vi.fn() }));
 vi.mock('../src/config/database.js', () => ({ prisma: { user: mocks.user, $transaction: async (callback) => callback({ user: mocks.user }) } }));
 vi.mock('fs/promises', () => ({ default: { unlink: mocks.unlink } }));
 interface User {
@@ -52,6 +52,12 @@ beforeEach(() => {
     return updated;
   });
   mocks.user.delete.mockImplementation(async ({ where }: { where: { id: string } }) => { const user = users.get(where.id); users.delete(where.id); return user; });
+  mocks.user.updateMany.mockImplementation(async ({ where, data }: { where: { id: string; role: string; isActive: boolean }; data: { isActive: boolean; tokenVersion?: { increment: number } } }) => {
+    const user = users.get(where.id);
+    if (!user || user.role !== where.role || user.isActive !== where.isActive) return { count: 0 };
+    await mocks.user.update({ where: { id: where.id }, data });
+    return { count: 1 };
+  });
   mocks.unlink.mockResolvedValue(undefined);
 });
 function cookie(id = 'admin') { return `accessToken=${issueTokens(users.get(id)!).access}`; }
@@ -61,6 +67,14 @@ async function request(method: string, path: string, body?: unknown, token = coo
 function expectSafe(body: unknown) { expect(JSON.stringify(body)).not.toMatch(/"(password|passwordHash|tokenVersion)":/); }
 
 describe('enterprise account administration over HTTP with a mocked database', () => {
+  it.each([true, false])('N3 rejects a redundant status change to %s without changing the token version', async (isActive) => {
+    users.get('hr')!.isActive = isActive;
+    const response = await request('PATCH', '/users/hr/status', { isActive });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code: 'ACCOUNT_STATUS_UNCHANGED', message: isActive ? 'Tài khoản đang hoạt động, không cần mở khóa.' : 'Tài khoản đã bị khóa, không cần khóa lại.' } });
+    expect(mocks.user.update).not.toHaveBeenCalled();
+    expect(users.get('hr')!.tokenVersion).toBe(0);
+  });
   it('A9 combines plan, company, status and search filters before pagination', async () => {
     mocks.user.findMany.mockResolvedValue([]); mocks.user.count.mockResolvedValue(0);
     expect((await request('GET', '/users?plan=PLUS&companyId=company-a&isActive=false&search=alpha&page=2&limit=10')).status).toBe(200);
