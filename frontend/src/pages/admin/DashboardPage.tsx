@@ -1,3 +1,4 @@
+import { formatNumber } from '../../shared/utils/format';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { getAdminDashboard, type AdminDashboard, type DashboardRange, type EnterpriseActivity } from '../../services/adminDashboardApi';
@@ -5,7 +6,7 @@ import { useAutoRefresh } from '../../shared/hooks/useAutoRefresh';
 import { Link } from 'react-router-dom';
 
 type SortKey = 'companyName' | 'jobCount' | 'candidateCount' | 'matchCount' | 'tokens' | 'lastLoginAt';
-const number = (value: number) => value.toLocaleString('vi-VN');
+const number = formatNumber;
 const panel = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm';
 
 export function AdminDashboardPage() {
@@ -64,7 +65,7 @@ export function AdminDashboardPage() {
 
 
         {data.ai.calls === 0 ? <p className="py-12 text-center text-slate-500">Chưa có lịch sử sử dụng AI trong khoảng thời gian này.</p> : <>
-          <div className="mt-5 h-64"><ResponsiveContainer width="100%" height="100%"><LineChart data={data.ai.daily}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="date"/><YAxis allowDecimals={false}/><Tooltip/><Legend/><Line name="Token đầu vào" dataKey="inputTokens" stroke="#2563eb" dot={false}/><Line name="Token đầu ra" dataKey="outputTokens" stroke="#7c3aed" dot={false}/></LineChart></ResponsiveContainer></div>
+          <div className="mt-5 h-64"><ResponsiveContainer width="100%" height="100%"><LineChart data={data.ai.daily}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="date"/><YAxis allowDecimals={false} tickFormatter={(value: number) => formatNumber(value)}/><Tooltip formatter={(value: number) => formatNumber(value)}/><Legend/><Line name="Token đầu vào" dataKey="inputTokens" stroke="#2563eb" dot={false}/><Line name="Token đầu ra" dataKey="outputTokens" stroke="#7c3aed" dot={false}/></LineChart></ResponsiveContainer></div>
 
         </>}
       </section>

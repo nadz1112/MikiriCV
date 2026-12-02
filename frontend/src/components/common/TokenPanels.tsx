@@ -1,10 +1,11 @@
+import { formatNumber } from '../../shared/utils/format';
 import { Pagination } from './Pagination';
 import { useEffect, useState } from 'react';
 import { api } from '../../services/api';
 import { billingApi, type CompanyTokens, type TokenHistory } from '../../services/subscriptionApi';
 import { useAutoRefresh } from '../../shared/hooks/useAutoRefresh';
 
-const number = (n: number) => n.toLocaleString('vi-VN');
+const number = formatNumber;
 const date = (v: string) => new Date(v).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 const input = 'mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2';
 const button = 'rounded-lg bg-blue-700 px-3 py-2 text-sm text-white disabled:opacity-50';

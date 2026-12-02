@@ -1,4 +1,5 @@
 import { AdminDrawer } from './AdminDrawer';
+import { formatNumber, formatCurrency } from '../../shared/utils/format';
 import { Pagination } from '../../components/common/Pagination';
 import { useSearchParams } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -9,8 +10,8 @@ import { SubscriptionPlans, SystemServiceSettings, TokenProgress } from '../../c
 import { billingApi } from '../../services/subscriptionApi';
 
 type SortKey = 'companyName' | 'jobCount' | 'candidateCount' | 'matchCount' | 'tokens' | 'lastLoginAt';
-const number = (value: number) => value.toLocaleString('vi-VN');
-const recordedCost = (value?: string | null) => value == null ? 'Chưa xác định' : `${Number(value).toLocaleString('vi-VN', { maximumFractionDigits: 10 })} USD`;
+const number = formatNumber;
+const recordedCost = (value?: string | null) => formatCurrency(value, 'USD');
 const panel = 'rounded-xl border border-slate-200 bg-white p-5 shadow-sm';
 
 export function CompaniesPage({ managementOnly = false, drawer = false }: { managementOnly?: boolean; drawer?: boolean }) {
@@ -82,8 +83,8 @@ export function CompaniesPage({ managementOnly = false, drawer = false }: { mana
 
         <p className="text-xs text-slate-500">{number(data.ai.calls)} lần gọi · {number(data.ai.callsWithoutTokenData)} lần chưa có đủ dữ liệu token. Tổng chi phí lấy từ đơn giá đã lưu cho từng lần gọi, không tính lại lịch sử bằng giá hiện tại và không cộng tiền mô phỏng.</p>
         {data.ai.calls === 0 ? <p className="py-12 text-center text-slate-500">Chưa có lịch sử sử dụng AI trong khoảng thời gian này.</p> : <>
-          <div className="mt-5 h-64"><ResponsiveContainer width="100%" height="100%"><LineChart data={data.ai.daily}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="date"/><YAxis allowDecimals={false}/><Tooltip/><Legend/><Line name="Token đầu vào" dataKey="inputTokens" stroke="#2563eb" dot={false}/><Line name="Token đầu ra" dataKey="outputTokens" stroke="#7c3aed" dot={false}/></LineChart></ResponsiveContainer></div>
-          {<div className="mt-5 h-56"><ResponsiveContainer width="100%" height="100%"><BarChart data={data.ai.daily.map((day) => ({ ...day, actualCostUsd: day.actualCostUsd == null ? null : Number(day.actualCostUsd) }))}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="date"/><YAxis/><Tooltip/><Bar name="Chi phí Gemini đã ghi nhận (USD)" dataKey="actualCostUsd" fill="#0d9488"/></BarChart></ResponsiveContainer></div>}
+          <div className="mt-5 h-64"><ResponsiveContainer width="100%" height="100%"><LineChart data={data.ai.daily}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="date"/><YAxis allowDecimals={false} tickFormatter={(value: number) => formatNumber(value)}/><Tooltip formatter={(value: number) => formatNumber(value)}/><Legend/><Line name="Token đầu vào" dataKey="inputTokens" stroke="#2563eb" dot={false}/><Line name="Token đầu ra" dataKey="outputTokens" stroke="#7c3aed" dot={false}/></LineChart></ResponsiveContainer></div>
+          {<div className="mt-5 h-56"><ResponsiveContainer width="100%" height="100%"><BarChart data={data.ai.daily.map((day) => ({ ...day, actualCostUsd: day.actualCostUsd == null ? null : Number(day.actualCostUsd) }))}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="date"/><YAxis tickFormatter={(value: number) => formatNumber(value)}/><Tooltip formatter={(value: number) => formatCurrency(value, 'USD')}/><Bar name="Chi phí Gemini đã ghi nhận (USD)" dataKey="actualCostUsd" fill="#0d9488"/></BarChart></ResponsiveContainer></div>}
         </>}</>}
         {tab === 'plan' && tokenError && <p role="alert" className="mt-4 text-sm text-red-700">{tokenError}<button onClick={() => setRetry((value) => value + 1)} className="ml-2 underline">Tải lại tiến độ</button></p>}
         {tab !== "usage" && <SubscriptionPlans key={companyId} admin view={tab === "accounts" ? "accounts" : "plan"} subscription={selected?.subscription} tokenUsage={tokenUsage} onUpdated={() => setRetry((value) => value + 1)} />}</> : null;
