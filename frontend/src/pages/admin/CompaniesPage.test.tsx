@@ -37,6 +37,7 @@ describe('Dashboard quản trị', () => {
     render(<AdminDashboardPage/>);
     expect(screen.getByText('Đang tải thống kê quản trị…')).toBeTruthy();
     expect(await screen.findByText('Chưa có tài khoản doanh nghiệp.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Xem tất cả/ })).toBeNull();
     expect(screen.queryByText('Phân bổ điểm toàn hệ thống')).toBeNull();
     expect(screen.getByRole('region', { name: 'Cấu hình dịch vụ toàn hệ thống' })).toBeTruthy();
     expect(screen.queryByRole('tab')).toBeNull();
@@ -106,18 +107,18 @@ describe('Dashboard quản trị', () => {
   });
 });
 
-it('keeps system settings collapsed when selecting a company and returning to all companies', async () => {
+it('keeps system settings visible without collapse controls when switching companies', async () => {
   mocks.get.mockResolvedValue({ ...fixture, enterprises: [company] });
   render(<AdminDashboardPage />);
   await screen.findByRole('button', { name: 'Alpha' });
   const settings = screen.getByRole('region', { name: 'Cấu hình dịch vụ toàn hệ thống' });
-  fireEvent.click(within(settings).getByRole('button', { name: 'Thu gọn' }));
+  expect(within(settings).queryByRole('button', { name: 'Thu gọn' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Alpha' }));
-  expect(within(settings).getByRole('button', { name: 'Mở rộng' }).getAttribute('aria-expanded')).toBe('false');
+  expect(settings.querySelector('#system-service-settings')?.hasAttribute('hidden')).toBe(false);
   expect(screen.getByRole('tab', { name: 'Gói dịch vụ' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '← Tất cả doanh nghiệp' }));
   expect(screen.queryByRole('tab')).toBeNull();
-  expect(within(settings).getByRole('button', { name: 'Mở rộng' })).toBeTruthy();
+  expect(within(settings).queryByRole('button', { name: 'Mở rộng' })).toBeNull();
 });
 
 it('filters plans and selects a company from any table cell while keeping the list visible', async () => {
@@ -153,6 +154,8 @@ it('N2 preserves the seven recent companies until an explicit table sort is requ
   await screen.findByRole('button', { name: 'Beta' });
   const rows = () => within(screen.getByRole('table')).getAllByRole('row');
   expect(rows()).toHaveLength(8);
+  expect(screen.queryByRole('button', { name: 'Xem tất cả' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Xem tất cả doanh nghiệp' })).toBeTruthy();
   expect(rows()[1].textContent).toContain('Beta');
   expect(screen.queryByRole('navigation', { name: 'Phân trang doanh nghiệp' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /^Doanh nghiệp/ }));

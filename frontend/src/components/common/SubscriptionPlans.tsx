@@ -21,7 +21,6 @@ export function TokenProgress({ used, limit, label = 'Tiến độ sử dụng t
 export function SystemServiceSettings({ onUpdated, plansOnly = false }: { onUpdated?: () => void; plansOnly?: boolean }) {
   const [plans, setPlans] = useState<ServicePlan[]>([]);
   const [refresh, setRefresh] = useState(0);
-  const [open, setOpen] = useState(true);
   const [history, setHistory] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -30,9 +29,9 @@ export function SystemServiceSettings({ onUpdated, plansOnly = false }: { onUpda
     return () => { cancelled = true; };
   }, [refresh]);
   return <section aria-label="Cấu hình dịch vụ toàn hệ thống" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-    <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-lg font-bold">Cấu hình dịch vụ & Bảng giá hệ thống</h2><p className="mt-1 text-sm text-slate-500">Áp dụng toàn hệ thống · Độc lập với gói của từng doanh nghiệp.</p></div><div className="flex flex-wrap gap-2"><button aria-expanded={history} aria-controls="system-price-history" onClick={() => setHistory(!history)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-blue-600">Lịch sử thay đổi đơn giá</button><button aria-expanded={open} aria-controls="system-service-settings" onClick={() => setOpen(!open)} className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold">{open ? 'Thu gọn' : 'Mở rộng'}</button></div></div>
+    <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-lg font-bold">Cấu hình dịch vụ & Bảng giá hệ thống</h2><p className="mt-1 text-sm text-slate-500">Áp dụng toàn hệ thống · Độc lập với gói của từng doanh nghiệp.</p></div><button aria-expanded={history} aria-controls="system-price-history" onClick={() => setHistory(!history)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-blue-600">Lịch sử thay đổi đơn giá</button></div>
     <div id="system-price-history" hidden={!history} className="mt-4">{history && <BillingAuditPanel refresh={refresh} scope="system" initiallyOpen />}</div>
-    <div id="system-service-settings" hidden={!open}>
+    <div id="system-service-settings">
       {error && <p role="alert" className="mt-4 text-sm text-red-700">{error} <button onClick={() => setRefresh((v) => v + 1)} className="underline">Thử tải cấu hình</button></p>}
       {!plans.length && !error && <p className="mt-4 text-sm text-slate-500">Đang tải cấu hình gói…</p>}
       <div className="mt-5 grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">{plans.map((config) => <PlanEditor key={`${config.name}:${config.version}`} plan={config} onSaved={() => { setRefresh((v) => v + 1); onUpdated?.(); }} />)}</div>
