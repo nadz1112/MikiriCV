@@ -39,3 +39,13 @@ it('A6 shows only the five largest companies by token usage', async () => {
   expect(within(top).getAllByRole('link')[0].textContent).toContain('Company 7');
   expect(within(top).queryByText('Company 2')).toBeNull();
 });
+
+it('A15 renders all six overview metrics in one responsive row', async () => {
+  mocks.get.mockResolvedValue({ ...fixture, overview: { totalUsers: 1500, activeUsers: 1200, lockedUsers: 300, totalJobs: 2000, totalCandidates: 30000, totalMatches: 4000 } });
+  render(<MemoryRouter><AdminDashboardPage /></MemoryRouter>);
+  const overview = await screen.findByRole('region', { name: 'Tổng quan quản trị' });
+  expect(overview.children).toHaveLength(6);
+  expect(overview.className).toContain('lg:grid-cols-6');
+  expect(overview.className).toContain('overflow-x-auto');
+  expect(within(overview).getByText('30.000')).toBeTruthy();
+});

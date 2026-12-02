@@ -60,6 +60,11 @@ export function AdminDashboardPage() {
     {loading && <div role="status" className={`${panel} py-12 text-center text-slate-500`}>Đang tải thống kê quản trị…</div>}
     {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-red-800">{error}<button onClick={() => setRetry((value) => value + 1)} className="ml-3 rounded-lg border border-red-300 px-3 py-1 font-semibold">Thử lại</button></div>}
     {data && <>
+      <section aria-label="Tổng quan quản trị" className="grid auto-cols-[minmax(150px,1fr)] grid-flow-col gap-4 overflow-x-auto pb-1 lg:grid-flow-row lg:grid-cols-6">
+        {([
+          ['Tài khoản HR', data.overview.totalUsers], ['Đang hoạt động', data.overview.activeUsers], ['Đã khóa', data.overview.lockedUsers],
+          ['JD', data.overview.totalJobs], ['CV', data.overview.totalCandidates], ['Kết quả matching', data.overview.totalMatches],
+        ] as const).map(([label, amount]) => <div key={label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-sm text-slate-600">{label}</p><p className="mt-2 text-2xl font-bold tabular-nums">{formatNumber(amount ?? 0)}</p></div>)}
       <section className={panel}><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">Xu hướng sử dụng token</h2><label className="text-sm font-medium">Doanh nghiệp <select aria-label="Doanh nghiệp thống kê AI" value={companyId} onChange={(event) => setCompanyId(event.target.value)} className="ml-2 rounded-lg border border-slate-300 bg-white px-3 py-2"><option value="">Tất cả doanh nghiệp</option>{enterprises.filter((enterprise) => enterprise.id !== null).map((enterprise) => <option key={enterprise.id} value={enterprise.id!}>{enterprise.companyName}</option>)}</select></label></div>
 
 
