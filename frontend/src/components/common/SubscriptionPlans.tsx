@@ -1,3 +1,4 @@
+import toast from 'react-hot-toast';
 import { formatNumber } from '../../shared/utils/format';
 import { Pagination } from './Pagination';
 import { useEffect, useRef, useState } from 'react';
@@ -78,7 +79,7 @@ export function SubscriptionPlans({ subscription, admin = false, onUpdated, view
     setSaving(true); setError('');
     try {
       await updateSubscription(subscription.companyId, plan, billingCycle, null, reason, receipt.current.key, startsAt ? new Date(`${startsAt}T00:00:00+07:00`).toISOString() : undefined);
-      setRefresh((v) => v + 1); onUpdated?.();
+      setRefresh((v) => v + 1); toast.success('Đã cập nhật gói doanh nghiệp.'); onUpdated?.();
     } catch { setError('Không thể đổi gói. Kiểm tra ngày bắt đầu và thử lại.'); }
     finally { setSaving(false); }
   };
@@ -110,7 +111,7 @@ function PlanEditor({ plan, onSaved }: { plan: ServicePlan; onSaved: () => void 
     setSaving(true); setStatus('');
     const signature = JSON.stringify([draft, reason]);
     if (receipt.current.signature !== signature) receipt.current = { signature, key: crypto.randomUUID() };
-    try { await billingApi.savePlan(draft, reason, receipt.current.key); onSaved(); }
+    try { await billingApi.savePlan(draft, reason, receipt.current.key); toast.success('Đã lưu cấu hình gói.'); onSaved(); }
     catch { setStatus('Không thể lưu cấu hình gói.'); }
     finally { setSaving(false); }
   };

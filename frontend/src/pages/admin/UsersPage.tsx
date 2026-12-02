@@ -1,3 +1,4 @@
+import toast from 'react-hot-toast';
 import { CompanyNameInput } from './CompanyNameInput';
 import { formatNumber } from '../../shared/utils/format';
 import { Pagination } from '../../components/common/Pagination';
@@ -85,7 +86,7 @@ export function UsersPage() {
     setIsCreating(true);
     try {
       await api.post('/users', parsed.data);
-      setTempPassword(parsed.data.password); setForm({ email: '', fullName: '', companyName: '', password: '' }); setShowCreate(false); setShowCreatePassword(false);
+      toast.success('Đã tạo tài khoản.'); setTempPassword(parsed.data.password); setForm({ email: '', fullName: '', companyName: '', password: '' }); setShowCreate(false); setShowCreatePassword(false);
       await load(true);
     } catch (cause) {
       const response = (cause as { response?: { data?: { error?: { message?: string; details?: Array<{ field: string; message: string }> } } } }).response?.data?.error;
@@ -103,6 +104,7 @@ export function UsersPage() {
     setPendingUser(user.id); setError('');
     try {
       await api.patch(`/users/${encodeURIComponent(user.id)}/status`, { isActive: !user.isActive });
+      toast.success('Đã cập nhật trạng thái tài khoản.');
       setUsers((current) => current.map((row) => row.id === user.id ? { ...row, isActive: !user.isActive } : row));
       await load(true);
     } catch { setError('Không thể cập nhật trạng thái tài khoản. Vui lòng thử lại.'); }
@@ -117,7 +119,7 @@ export function UsersPage() {
     setIsEditing(true); setEditError('');
     try {
       await api.put(`/users/${editTarget.id}`, parsed.data);
-      setEditTarget(null); await load(true);
+      setEditTarget(null); toast.success('Đã cập nhật tài khoản.'); await load(true);
     } catch (cause) {
       setEditError((cause as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message || 'Không thể cập nhật tài khoản. Vui lòng thử lại.');
     } finally { setIsEditing(false); }
@@ -131,7 +133,7 @@ export function UsersPage() {
     setIsResetting(true); setResetError('');
     try {
       await api.post(`/users/${resetTarget.id}/reset-password`, { password: parsed.data });
-      setTempPassword(parsed.data); setResetTarget(null); setResetPassword('');
+      toast.success('Đã đặt lại mật khẩu.'); setTempPassword(parsed.data); setResetTarget(null); setResetPassword('');
     } catch (cause) {
       const response = (cause as { response?: { data?: { error?: { message?: string; details?: Array<{ field: string; message: string }> } } } }).response?.data?.error;
       setResetError(response?.details?.find((detail) => detail.field === 'password')?.message || response?.message || 'Không thể đặt lại mật khẩu. Vui lòng thử lại.');
@@ -141,7 +143,7 @@ export function UsersPage() {
   const confirmRemove = async () => {
     if (!confirmDelete || isDeleting) return;
     setIsDeleting(true);
-    try { await api.delete(`/users/${encodeURIComponent(confirmDelete.user.id)}`); setConfirmDelete(null); await load(true); }
+    try { await api.delete(`/users/${encodeURIComponent(confirmDelete.user.id)}`); setConfirmDelete(null); toast.success('Đã xóa tài khoản.'); await load(true); }
     catch { setError('Không thể xóa tài khoản.'); }
     finally { setIsDeleting(false); }
   };

@@ -1,4 +1,6 @@
 import { formatNumber } from '../../shared/utils/format';
+import toast from 'react-hot-toast';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Pagination } from './Pagination';
 import { useEffect, useState } from 'react';
 import { api } from '../../services/api';
@@ -17,6 +19,7 @@ export function CompanyTokenPanel({ companyId, admin = false, refresh = 0 }: { c
   const [saving, setSaving] = useState(false);
   const [checked, setChecked] = useState<string[]>([]);
   const [version, setVersion] = useState(0);
+  const [pendingStatus, setPendingStatus] = useState<boolean | null>(null);
   useEffect(() => {
     let cancelled = false;
     billingApi.company(companyId).then((value) => { if (!cancelled) { setData(value); setError(''); } }).catch(() => { if (!cancelled) setError('Không thể tải token doanh nghiệp.'); });
@@ -24,22 +27,24 @@ export function CompanyTokenPanel({ companyId, admin = false, refresh = 0 }: { c
   }, [companyId, refresh, version]);
   useEffect(() => { setSelected(''); setChecked([]); setData(undefined); setPendingStatus(null); }, [companyId]);
   const changeStatus = async (isActive: boolean) => {
-    if (!checked.length || !window.confirm(`${isActive ? 'Mở khóa' : 'Khóa'} ${checked.length} tài khoản đã chọn?`)) return;
+    if (!checked.length || saving) return;
     setSaving(true); setError('');
     try {
       for (const id of checked) await api.patch(`/users/${encodeURIComponent(id)}/status`, { isActive });
       setChecked([]);
+      setPendingStatus(null); toast.success('Đã cập nhật trạng thái các tài khoản.');
     } catch { setError('Một số tài khoản chưa cập nhật được. Kiểm tra trạng thái và thử lại.'); }
     finally { setSaving(false); setVersion((value) => value + 1); }
   };
   useAutoRefresh(async (signal) => { try { const value = await billingApi.company(companyId); if (!signal.aborted) { setData(value); setError(''); } } catch { if (!signal.aborted) setError('Không thể làm mới token doanh nghiệp.'); } }, !saving);
   return <section aria-label="Token các tài khoản doanh nghiệp" className="rounded-xl border border-slate-200 bg-white p-4">
     <h3 className="font-bold">Token các tài khoản · {data?.companyName ?? 'Doanh nghiệp'}</h3>
-    {admin && <div className="mt-3 flex flex-wrap items-center gap-3"><span className="text-sm">Đã chọn {checked.length}</span><button disabled={saving || !checked.length} className={button} onClick={() => void changeStatus(false)}>Khóa tài khoản</button><button disabled={saving || !checked.length} className={button} onClick={() => void changeStatus(true)}>Mở khóa</button></div>}
+    {admin && <div className="mt-3 flex flex-wrap items-center gap-3"><span className="text-sm">Đã chọn {checked.length}</span><button disabled={saving || !checked.length} className={button} onClick={() => setPendingStatus(false)}>Khóa tài khoản</button><button disabled={saving || !checked.length} className={button} onClick={() => setPendingStatus(true)}>Mở khóa</button></div>}
 
     {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
     {data && <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{['Tài khoản', 'Hạn mức', 'Đã dùng', 'Tạm giữ', 'Còn lại', 'Kết thúc chu kỳ', ...(admin ? ['Thao tác'] : [])].map((v) => <th key={v} className="px-3 py-2" title={v === 'Tạm giữ' ? 'Token dành trước cho yêu cầu AI, chưa phải số đã dùng. Phần dư được trả lại khi xác định mức sử dụng thực tế.' : undefined}>{v}</th>)}</tr></thead><tbody>{data.accounts.map((account) => <tr key={account.id} className="border-t border-slate-100"><td className="px-3 py-2">{admin && <input aria-label={`Chọn ${account.fullName}`} type="checkbox" className="mr-2" checked={checked.includes(account.id)} onChange={(e) => setChecked((ids) => e.target.checked ? [...ids, account.id] : ids.filter((id) => id !== account.id))} />}{account.fullName}{!account.isActive && <span className="ml-1 text-xs text-red-700">Đã khóa</span>}</td>{[account.quota.tokenLimit, account.quota.used, account.quota.reservedTokens, account.quota.remaining].map((v, i) => <td key={i} className="px-3 py-2">{number(v)}</td>)}<td className="px-3 py-2">{date(account.quota.periodEnd)}</td>{admin && <td className="px-3 py-2"><button className="font-semibold text-blue-700" onClick={() => { setSelected(account.id); }}>Lịch sử</button></td>}</tr>)}</tbody></table>{data.accounts.length === 0 && <p className="py-4 text-sm text-slate-500">Chưa có tài khoản HR.</p>}</div>}
     {admin && selected && <div className="mt-4 space-y-4 rounded-lg bg-slate-50 p-4"><h4 className="font-semibold">{data?.accounts.find((v) => v.id === selected)?.fullName}</h4><TokenHistoryPanel userId={selected} refresh={version} onReconciled={() => setVersion((v) => v + 1)} /></div>}
+    {pendingStatus !== null && <ConfirmDialog title={pendingStatus ? 'Mở khóa tài khoản?' : 'Khóa tài khoản?'} description={`Cập nhật ${number(checked.length)} tài khoản đã chọn.`} confirmText={pendingStatus ? 'Mở khóa' : 'Khóa tài khoản'} busy={saving} onCancel={() => setPendingStatus(null)} onConfirm={() => void changeStatus(pendingStatus)} />}
   </section>;
 }
 
