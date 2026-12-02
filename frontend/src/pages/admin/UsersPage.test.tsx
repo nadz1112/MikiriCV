@@ -176,3 +176,8 @@ it('refreshes HR activity on focus without overwriting the open edit draft', asy
   expect(input.hasAttribute('list')).toBe(false);
   expect(document.querySelector('datalist')).toBeNull();
 });
+
+it('A4 omits the redundant multi-account explanation', () => {
+  render(<UsersPage />);
+  expect(screen.queryByText(/Mỗi doanh nghiệp có thể có nhiều tài khoản HR/)).toBeNull();
+});
