@@ -23,6 +23,7 @@ describe('Dashboard quản trị', () => {
     render(<AdminDashboardPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Alpha' }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Sử dụng AI' }));
+    expect(screen.queryByText(/lần gọi · .*lần chưa có đủ dữ liệu token/)).toBeNull();
     expect((await screen.findAllByText('0 USD')).length).toBeGreaterThan(0);
     expect(screen.queryByText(/API Free tier|API đang dùng Free tier|Áp dụng cho cả FREE và PLUS/)).toBeNull();
     expect(screen.queryByText('6,41 đ')).toBeNull();
