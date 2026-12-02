@@ -91,16 +91,12 @@ export async function getAdminDashboard(range: DashboardRange, companyId?: strin
       calls: ownerUsage.reduce((sum, row) => sum + row._count._all, 0), estimatedCostUsd: estimate(input, output), simulatedCostVnd: simulate(input, output),
     };
   });
-  const tokenTotals = new Map<string, number>();
-  for (const row of usageByOwner) if (row.companyId) tokenTotals.set(row.companyId, (tokenTotals.get(row.companyId) ?? 0) + (row._sum.inputTokens ?? 0) + (row._sum.outputTokens ?? 0) + (row._sum.thinkingTokens ?? 0));
-  let topIds = [...tokenTotals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([id]) => id);
-  if (companyQuery.plan) {
-    topIds = (await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+  // Rank every eligible company, including those with no AI calls in this period.
+  const topIds = (await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
       SELECT c.id FROM companies c LEFT JOIN ai_usage a ON a."companyId" = c.id ${start ? Prisma.sql`AND a.day >= ${start.toISOString().slice(0, 10)}::date AND a.day <= ${today.toISOString().slice(0, 10)}::date` : Prisma.empty}
-      WHERE c.plan = ${companyQuery.plan} GROUP BY c.id, c.name
+      WHERE ${companyQuery.plan ? Prisma.sql`c.plan = ${companyQuery.plan}` : Prisma.sql`TRUE`} GROUP BY c.id, c.name
       ORDER BY COALESCE(SUM(COALESCE(a."inputTokens", 0) + COALESCE(a."outputTokens", 0) + COALESCE(a."thinkingTokens", 0)), 0) DESC, c.name, c.id LIMIT 5
-    `)).map((row) => row.id);
-  }
+  `)).map((row) => row.id);
   const missingTopIds = topIds.filter((id) => !companies.some((row) => row.id === id));
   if (missingTopIds.length) {
     const extra = await prisma.company.findMany({ where: { id: { in: missingTopIds } } });
@@ -134,7 +130,7 @@ export async function getAdminDashboard(range: DashboardRange, companyId?: strin
   return {
     companyPagination: { page: directory.page, limit: directory.limit, total: directory.total, totalCompanies: directory.totalCompanies, compact: directory.compact },
     selectedEnterprise: companyActivity.find((row) => row.id === companyId) ?? null,
-    topTokenEnterprises: (topIds.length ? topIds.flatMap((id) => companyActivity.find((row) => row.id === id) ?? []) : companyActivity.slice(0, 5)).map((row) => ({ ...row, members: [] })),
+    topTokenEnterprises: topIds.flatMap((id) => companyActivity.find((row) => row.id === id) ?? []).map((row) => ({ ...row, members: [] })),
     range,
     companyId: companyId ?? null,
     aiUsageSince: earliestUsage?.createdAt.toISOString() ?? null,

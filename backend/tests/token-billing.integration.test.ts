@@ -75,7 +75,28 @@ describe.skipIf(process.env.RUN_BILLING_INTEGRATION !== '1')('token billing with
     expect(result.totalCompanies).toBeLessThanOrEqual(50);
     expect(result.data).toHaveLength(result.totalCompanies);
     expect(result.compact).toBe(false);
+    const dashboard = await (await request(admin, '/admin/dashboard', 'GET', undefined, 'ADMIN')).json();
+    expect(dashboard.data.topTokenEnterprises).toHaveLength(result.totalCompanies);
     expect((await request(a, '/users/companies')).status).toBe(403);
+  });
+
+  it('ranks five companies even when only one has AI usage and the directory page contains one company', async () => {
+    const prefix = randomUUID();
+    await db.company.createMany({ data: Array.from({ length: 6 }, (_, index) => ({ name: `000 Ranking ${index}`, key: `${prefix}-${index}`, plan: 'PLUS', subscriptionStartedAt: new Date('2000-01-01T00:00:00Z') })) });
+    const ranked = await db.company.findUniqueOrThrow({ where: { key: `${prefix}-0` } });
+    const date = new Date('2099-01-01T00:00:00Z');
+    await db.aiUsage.create({ data: { companyId: ranked.id, model: 'test', succeeded: true, inputTokens: 100, outputTokens: 10, thinkingTokens: 3, day: date, createdAt: date } });
+    const query = '/admin/dashboard?from=2099-01-01&to=2099-01-01&companyLimit=1&companyView=all';
+    const response = await request(admin, query, 'GET', undefined, 'ADMIN');
+    expect(response.status).toBe(200);
+    const { data } = await response.json();
+    expect(data.enterprises).toHaveLength(1);
+    expect(data.topTokenEnterprises).toHaveLength(5);
+    expect(data.topTokenEnterprises[0]).toMatchObject({ id: ranked.id, inputTokens: 100, outputTokens: 10, thinkingTokens: 3 });
+    expect(data.topTokenEnterprises.slice(1).every((row: { inputTokens: number; outputTokens: number; thinkingTokens: number }) => row.inputTokens + row.outputTokens + row.thinkingTokens === 0)).toBe(true);
+    const filtered = await (await request(admin, `${query}&companyPlan=PLUS`, 'GET', undefined, 'ADMIN')).json();
+    expect(filtered.data.topTokenEnterprises).toHaveLength(5);
+    expect(filtered.data.topTokenEnterprises.every((row: { subscription: { name: string } }) => row.subscription.name === 'PLUS')).toBe(true);
   });
 
   it('N2 limits a large directory to seven, searches globally and paginates without duplicates', async () => {

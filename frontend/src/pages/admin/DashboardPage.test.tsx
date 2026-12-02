@@ -50,3 +50,10 @@ it('A15 renders all six overview metrics in one responsive row', async () => {
   expect(overview.className).toContain('overflow-x-auto');
   expect(within(overview).getByText('30.000')).toBeTruthy();
 });
+
+it('explains why a ranking has fewer than five entries when fewer companies qualify', async () => {
+  mocks.get.mockResolvedValue({ ...fixture, enterprises: Array.from({ length: 4 }, (_, index) => ({ id: String(index), companyName: `Company ${index}`, inputTokens: index * 1000, outputTokens: 0, thinkingTokens: 0 })) });
+  render(<MemoryRouter><AdminDashboardPage /></MemoryRouter>);
+  expect(await screen.findByText('Có 4 doanh nghiệp phù hợp; bảng xếp hạng hiển thị tối đa 5.')).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: 'Top 5 token' })).getAllByRole('link')).toHaveLength(5);
+});
