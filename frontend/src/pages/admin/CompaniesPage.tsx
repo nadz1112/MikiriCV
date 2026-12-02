@@ -27,16 +27,17 @@ export function CompaniesPage({ managementOnly = false, drawer = false }: { mana
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [data, setData] = useState<AdminDashboard | null>(null);
   const [loading, setLoading] = useState(true);
+  const [aiContext, setAiContext] = useState('');
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({ key: 'companyName', ascending: true });
   const requestId = useRef(0);
   const load = useCallback(async (signal: AbortSignal, background = false) => {
     const request = ++requestId.current;
-    if (!background) { setLoading(true); setError(''); }
+    if (!background) setError('');
     try {
       const response = await getAdminDashboard(range, signal, companyId || undefined);
-      if (!signal.aborted && request === requestId.current) { setData(response); setError(''); }
+      if (!signal.aborted && request === requestId.current) { setData(response); setAiContext(`${companyId}:${range}`); setError(''); }
     } catch {
       if (!signal.aborted && request === requestId.current) setError('Không thể tải Quản lý doanh nghiệp. Vui lòng thử lại.');
     } finally { if (!signal.aborted && request === requestId.current) setLoading(false); }
@@ -47,9 +48,9 @@ export function CompaniesPage({ managementOnly = false, drawer = false }: { mana
     return () => controller.abort();
   }, [load, retry]);
   useAutoRefresh((signal) => load(signal, true), !loading);
+  useEffect(() => { setTokenUsage(undefined); }, [companyId]);
   useEffect(() => {
     let cancelled = false;
-    setTokenUsage(undefined);
     setTokenError('');
     if (companyId) void billingApi.company(companyId).then((summary) => {
       if (!cancelled) setTokenUsage(summary.accounts.reduce((total, account) => ({ used: total.used + account.quota.used, limit: total.limit + account.quota.tokenLimit }), { used: 0, limit: 0 }));
@@ -78,7 +79,7 @@ export function CompaniesPage({ managementOnly = false, drawer = false }: { mana
   const selected = enterprises.find((enterprise) => enterprise.id === companyId);
   const selectCompany = (id: string) => { setCompanyId(id); setTab('plan'); };
   const companyDetails = data && companyId ? <><button onClick={() => { selectCompany(''); setExpandedId(null); }} className="mt-5 text-sm font-semibold text-blue-600">← Tất cả doanh nghiệp</button><div role="tablist" aria-label="Chi tiết doanh nghiệp" className="mt-4 flex flex-wrap gap-2">{[["plan", "Gói dịch vụ"], ["accounts", "Tài khoản HR"], ["usage", "Sử dụng AI"]].map(([key, label]) => <button role="tab" aria-selected={tab === key} key={key} onClick={() => setTab(key)} className={`rounded-lg px-4 py-2 text-sm font-medium ${tab === key ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>{label}</button>)}</div>
-        {tab === "usage" && !loading && !error && <><div className="my-5 grid gap-4 sm:grid-cols-3">{[['Token đầu vào', number(data.ai.inputTokens)], ['Token đầu ra', number(data.ai.outputTokens)], ['Chi phí Gemini đã ghi nhận', recordedCost(data.ai.actualCostUsd)]].map(([label, value]) => <div key={label} className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">{label}</p><p className="mt-2 text-xl font-bold">{value}</p></div>)}</div>
+        {tab === "usage" && !loading && !error && aiContext === `${companyId}:${range}` && <><div className="my-5 grid gap-4 sm:grid-cols-3">{[['Token đầu vào', number(data.ai.inputTokens)], ['Token đầu ra', number(data.ai.outputTokens)], ['Chi phí Gemini đã ghi nhận', recordedCost(data.ai.actualCostUsd)]].map(([label, value]) => <div key={label} className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">{label}</p><p className="mt-2 text-xl font-bold">{value}</p></div>)}</div>
         <div className="my-4 grid gap-4 sm:grid-cols-2"><div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Token suy luận</p><p className="mt-2 text-xl font-bold">{number(data.ai.thinkingTokens ?? 0)}</p></div><div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Chi phí AI đã ghi nhận theo phiên bản đơn giá (USD)</p><p className="mt-2 text-xl font-bold">{recordedCost(data.ai.actualCostUsd)}</p><p className="mt-1 text-xs text-slate-500">{data.ai.callsWithoutPrice ?? 0} lần gọi chưa xác định chi phí; tổng trên có thể chưa đầy đủ.</p></div></div>
 
         <p className="text-xs text-slate-500">{number(data.ai.calls)} lần gọi · {number(data.ai.callsWithoutTokenData)} lần chưa có đủ dữ liệu token. Tổng chi phí lấy từ đơn giá đã lưu cho từng lần gọi, không tính lại lịch sử bằng giá hiện tại và không cộng tiền mô phỏng.</p>

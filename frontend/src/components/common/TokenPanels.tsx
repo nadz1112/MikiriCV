@@ -18,11 +18,11 @@ export function CompanyTokenPanel({ companyId, admin = false, refresh = 0 }: { c
   const [checked, setChecked] = useState<string[]>([]);
   const [version, setVersion] = useState(0);
   useEffect(() => {
-    let cancelled = false; setData(undefined);
+    let cancelled = false;
     billingApi.company(companyId).then((value) => { if (!cancelled) { setData(value); setError(''); } }).catch(() => { if (!cancelled) setError('Không thể tải token doanh nghiệp.'); });
     return () => { cancelled = true; };
   }, [companyId, refresh, version]);
-  useEffect(() => { setSelected(''); }, [companyId]);
+  useEffect(() => { setSelected(''); setChecked([]); setData(undefined); setPendingStatus(null); }, [companyId]);
   const changeStatus = async (isActive: boolean) => {
     if (!checked.length || !window.confirm(`${isActive ? 'Mở khóa' : 'Khóa'} ${checked.length} tài khoản đã chọn?`)) return;
     setSaving(true); setError('');
@@ -57,10 +57,11 @@ export function TokenHistoryPanel({ userId, refresh = 0, onReconciled }: { userI
   const [version, setVersion] = useState(0);
   useEffect(() => { setPage(1); setLedgerPage(1); setReservationPage(1); setReservation(''); }, [userId]);
   useEffect(() => {
-    const controller = new AbortController(); setData(undefined);
+    const controller = new AbortController();
     billingApi.history(userId, page, controller.signal, ledgerPage, reservationPage).then((value) => { if (!controller.signal.aborted) { setData(value); setError(''); } }).catch(() => { if (!controller.signal.aborted) setError('Không thể tải lịch sử token.'); });
     return () => controller.abort();
   }, [userId, page, ledgerPage, reservationPage, refresh, version]);
+  useEffect(() => { setData(undefined); }, [userId]);
   useEffect(() => {
     if (!data) return;
     setPage((value) => Math.min(value, Math.max(1, Math.ceil(data.usageTotal / 10))));

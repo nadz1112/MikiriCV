@@ -40,13 +40,15 @@ export function UsersPage() {
   const [editError, setEditError] = useState('');
   const [isEditing, setIsEditing] = useState(false);
   const listRequest = useRef(0);
+  const [pendingUser, setPendingUser] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<{ user: Enterprise; jobCount: number; candidateCount: number } | null>(null);
   const load = useCallback(async (background = false, signal?: AbortSignal) => {
     const request = ++listRequest.current;
-    if (!background) { setLoading(true); setError(''); }
+    if (!background) setError('');
     try {
       const { data } = await api.get('/users', { params: { search, isActive: active || undefined, page, limit: 10 }, signal });
-      if (!signal?.aborted && request === listRequest.current) { setUsers(data.data); setTotal(data.total); setError(''); }
+      if (!signal?.aborted && request === listRequest.current) { setUsers(data.data); setTotal(data.total); setPage((current) => Math.min(current, Math.max(1, Math.ceil(data.total / 10)))); setError(''); }
     } catch {
       if (!signal?.aborted && request === listRequest.current) setError('Không thể tải danh sách tài khoản.');
     } finally { if (!signal?.aborted && request === listRequest.current) setLoading(false); }
@@ -76,7 +78,7 @@ export function UsersPage() {
     try {
       await api.post('/users', parsed.data);
       setTempPassword(parsed.data.password); setForm({ email: '', fullName: '', companyName: '', password: '' }); setShowCreate(false); setShowCreatePassword(false);
-      await load();
+      await load(true);
     } catch (cause) {
       const response = (cause as { response?: { data?: { error?: { message?: string; details?: Array<{ field: string; message: string }> } } } }).response?.data?.error;
       const errors: CreateFieldErrors = {};
@@ -88,7 +90,16 @@ export function UsersPage() {
     } finally { setIsCreating(false); }
   };
   const generate = () => { setForm({ ...form, password: generatePassword() }); setShowCreatePassword(true); setCreateErrors((current) => ({ ...current, password: undefined })); setCreateError(''); };
-  const toggle = async (user: Enterprise) => { await api.patch(`/users/${user.id}/status`, { isActive: !user.isActive }); await load(); };
+  const toggle = async (user: Enterprise) => {
+    if (pendingUser) return;
+    setPendingUser(user.id); setError('');
+    try {
+      await api.patch(`/users/${encodeURIComponent(user.id)}/status`, { isActive: !user.isActive });
+      setUsers((current) => current.map((row) => row.id === user.id ? { ...row, isActive: !user.isActive } : row));
+      await load(true);
+    } catch { setError('Không thể cập nhật trạng thái tài khoản. Vui lòng thử lại.'); }
+    finally { setPendingUser(''); }
+  };
   const edit = (user: Enterprise) => { setEditTarget(user); setEditForm({ fullName: user.fullName, companyName: user.companyName || '' }); setEditError(''); };
   const submitEdit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -119,12 +130,18 @@ export function UsersPage() {
     } finally { setIsResetting(false); }
   };
   const remove = async (user: Enterprise) => { try { const { data } = await api.get(`/users/${user.id}`); setConfirmDelete({ user, jobCount: data.data.jobCount, candidateCount: data.data.candidateCount }); } catch { setError('Không thể tải thông tin xóa tài khoản.'); } };
-  const confirmRemove = async () => { if (!confirmDelete) return; try { await api.delete(`/users/${confirmDelete.user.id}`); setConfirmDelete(null); await load(); } catch { setError('Không thể xóa tài khoản.'); } };
+  const confirmRemove = async () => {
+    if (!confirmDelete || isDeleting) return;
+    setIsDeleting(true);
+    try { await api.delete(`/users/${encodeURIComponent(confirmDelete.user.id)}`); setConfirmDelete(null); await load(true); }
+    catch { setError('Không thể xóa tài khoản.'); }
+    finally { setIsDeleting(false); }
+  };
   return <div className="space-y-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">Quản lý tài khoản doanh nghiệp</h1><p className="mt-1 text-sm text-slate-500">Tạo và quản lý quyền truy cập của các doanh nghiệp.</p></div><button onClick={() => setShowCreate(true)} className="rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white">Tạo tài khoản</button></div>
     {tempPassword && <div role="status" className="flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm"><span>Mật khẩu tạm (chỉ hiển thị lần này): <strong>{tempPassword}</strong></span><button onClick={() => void navigator.clipboard.writeText(tempPassword)} className="font-semibold text-blue-700">Sao chép</button><button onClick={() => setTempPassword('')} aria-label="Đóng">×</button></div>}
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     <div className="flex flex-wrap gap-3"><input value={search} onChange={(e) => { setPage(1); setSearch(e.target.value); }} placeholder="Tìm tên, email hoặc công ty" className="min-w-64 rounded-lg border border-slate-300 px-3 py-2"/><select value={active} onChange={(e) => setActive(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2"><option value="">Tất cả trạng thái</option><option value="true">Hoạt động</option><option value="false">Đã khóa</option></select></div>
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr>{['Công ty', 'Họ tên', 'Email', 'Trạng thái', 'Đăng nhập cuối', 'JD', 'CV', 'Thao tác'].map((heading) => <th key={heading} className="px-4 py-3 font-semibold">{heading}</th>)}</tr></thead><tbody>{loading ? <tr><td colSpan={8} className="p-8 text-center text-slate-500">Đang tải…</td></tr> : users.length === 0 ? <tr><td colSpan={8} className="p-8 text-center text-slate-500">Chưa có tài khoản doanh nghiệp.</td></tr> : users.map((u) => <tr key={u.id} className="border-t border-slate-100"><td className="px-4 py-3">{u.companyName}</td><td className="px-4 py-3">{u.fullName}</td><td className="px-4 py-3">{u.email}</td><td className="px-4 py-3">{u.isActive ? 'Hoạt động' : 'Đã khóa'}</td><td className="px-4 py-3">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('vi-VN') : '—'}</td><td className="px-4 py-3">{formatNumber(u.jobCount)}</td><td className="px-4 py-3">{formatNumber(u.candidateCount)}</td><td className="px-4 py-3"><AccountActions name={u.fullName} active={u.isActive} onEdit={() => edit(u)} onToggle={() => void toggle(u)} onReset={() => reset(u)} onDelete={() => void remove(u)} /></td></tr>)}</tbody></table></div>
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr>{['Công ty', 'Họ tên', 'Email', 'Trạng thái', 'Đăng nhập cuối', 'JD', 'CV', 'Thao tác'].map((heading) => <th key={heading} className="px-4 py-3 font-semibold">{heading}</th>)}</tr></thead><tbody>{loading ? <tr><td colSpan={8} className="p-8 text-center text-slate-500">Đang tải…</td></tr> : users.length === 0 ? <tr><td colSpan={8} className="p-8 text-center text-slate-500">Chưa có tài khoản doanh nghiệp.</td></tr> : users.map((u) => <tr key={u.id} className="border-t border-slate-100"><td className="px-4 py-3">{u.companyName}</td><td className="px-4 py-3">{u.fullName}</td><td className="px-4 py-3">{u.email}</td><td className="px-4 py-3">{u.isActive ? 'Hoạt động' : 'Đã khóa'}</td><td className="px-4 py-3">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('vi-VN') : '—'}</td><td className="px-4 py-3">{formatNumber(u.jobCount)}</td><td className="px-4 py-3">{formatNumber(u.candidateCount)}</td><td className="px-4 py-3"><AccountActions busy={pendingUser === u.id} name={u.fullName} active={u.isActive} onEdit={() => edit(u)} onToggle={() => void toggle(u)} onReset={() => reset(u)} onDelete={() => void remove(u)} /></td></tr>)}</tbody></table></div>
     <Pagination page={page} total={total} onChange={setPage} label="Phân trang tài khoản" allowPageInput />
     {showCreate && <ModalPortal><div className="fixed inset-0 z-[70] grid place-items-center overflow-y-auto bg-slate-950/40 p-4">
       <form noValidate onSubmit={create} role="dialog" aria-modal="true" aria-labelledby="create-enterprise-title" className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-6 shadow-xl">
@@ -170,6 +187,6 @@ export function UsersPage() {
         <div className="flex justify-end"><button disabled={isResetting} className="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{isResetting ? 'Đang lưu…' : 'Lưu mật khẩu mới'}</button></div>
       </form>
     </div></ModalPortal>}
-    {confirmDelete && <ConfirmDialog title="Xóa tài khoản doanh nghiệp?" description={`Tài khoản ${confirmDelete.user.companyName || confirmDelete.user.email} cùng ${confirmDelete.jobCount} JD và ${confirmDelete.candidateCount} CV sẽ bị xóa vĩnh viễn.`} confirmText="Xóa tài khoản" onCancel={() => setConfirmDelete(null)} onConfirm={() => void confirmRemove()} />}
+    {confirmDelete && <ConfirmDialog busy={isDeleting} title="Xóa tài khoản doanh nghiệp?" description={`Tài khoản ${confirmDelete.user.companyName || confirmDelete.user.email} cùng ${confirmDelete.jobCount} JD và ${confirmDelete.candidateCount} CV sẽ bị xóa vĩnh viễn.`} confirmText="Xóa tài khoản" onCancel={() => setConfirmDelete(null)} onConfirm={() => void confirmRemove()} />}
   </div>;
 }

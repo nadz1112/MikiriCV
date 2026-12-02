@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { UsersPage } from './UsersPage';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn() }));
 vi.mock('../../services/api', () => ({ api: mocks }));
 beforeEach(() => {
   vi.resetAllMocks();
@@ -180,4 +180,19 @@ it('refreshes HR activity on focus without overwriting the open edit draft', asy
 it('A4 omits the redundant multi-account explanation', () => {
   render(<UsersPage />);
   expect(screen.queryByText(/Mỗi doanh nghiệp có thể có nhiều tài khoản HR/)).toBeNull();
+});
+
+it('A2 retains table rows and scroll position while a status refresh is pending', async () => {
+  const account = { id: 'hr', fullName: 'HR tại chỗ', companyName: 'Công ty', isActive: true, jobCount: 1, candidateCount: 2 };
+  mocks.get.mockResolvedValue({ data: { data: [account], total: 1 } });
+  mocks.patch.mockResolvedValue({});
+  render(<UsersPage />);
+  await screen.findByRole('cell', { name: 'HR tại chỗ' });
+  const scroll = vi.spyOn(window, 'scrollTo');
+  mocks.get.mockImplementation(() => new Promise(() => {}));
+  fireEvent.click(screen.getByRole('button', { name: 'Khóa' }));
+  await waitFor(() => expect(mocks.patch).toHaveBeenCalled());
+  expect(screen.getByRole('cell', { name: 'HR tại chỗ' })).toBeTruthy();
+  expect(screen.queryByText('Đang tải…')).toBeNull();
+  expect(scroll).not.toHaveBeenCalled();
 });

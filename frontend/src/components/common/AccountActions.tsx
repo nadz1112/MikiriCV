@@ -1,4 +1,4 @@
-import { KeyRound, Lock, Pencil, Trash2, Unlock } from 'lucide-react';
+import { KeyRound, LoaderCircle, Lock, Pencil, Trash2, Unlock } from 'lucide-react';
 
 interface AccountActionsProps {
   name: string;
@@ -12,7 +12,8 @@ interface AccountActionsProps {
 
 export function AccountActions({ name, active, onEdit, onToggle, onReset, onDelete, busy = false }: AccountActionsProps) {
   const button = 'inline-flex h-10 w-10 items-center justify-center rounded-lg border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400';
-  return <div role="group" aria-label={`Thao tác tài khoản ${name}`} className="flex items-center gap-2">
+  return <div role="group" aria-busy={busy} aria-label={`Thao tác tài khoản ${name}`} className="flex items-center gap-2">
+    {busy && <LoaderCircle size={18} role="status" aria-label="Đang cập nhật tài khoản" className="animate-spin text-blue-600" />}
     <button type="button" aria-label="Sửa" title={`Sửa tài khoản ${name}`} onClick={onEdit} className={`${button} border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700`}><Pencil size={17} aria-hidden="true" /></button>
     <button type="button" aria-label="Khóa" title={!active ? 'Tài khoản đang khóa' : busy ? 'Đang cập nhật' : `Khóa tài khoản ${name}`} disabled={!active || busy} onClick={onToggle} className={`${button} border-amber-200 bg-amber-50 text-amber-700 enabled:hover:bg-amber-100`}><Lock size={17} aria-hidden="true" /></button>
     <button type="button" aria-label="Mở khóa" title={active ? 'Tài khoản đang hoạt động' : busy ? 'Đang cập nhật' : `Mở khóa tài khoản ${name}`} disabled={active || busy} onClick={onToggle} className={`${button} border-emerald-200 bg-emerald-50 text-emerald-700 enabled:hover:bg-emerald-100`}><Unlock size={17} aria-hidden="true" /></button>

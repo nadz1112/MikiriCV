@@ -132,6 +132,17 @@ it('filters plans and selects a company from any table cell while keeping the li
   expect(screen.getByRole('tab', { name: 'Gói dịch vụ' })).toBeTruthy();
 });
 
+it('A2 keeps company activity visible while company selection refetches in the background', async () => {
+  mocks.get.mockResolvedValue({ ...fixture, enterprises: [company] });
+  render(<AdminDashboardPage />);
+  await screen.findByRole('button', { name: 'Alpha' });
+  mocks.get.mockImplementation(() => new Promise(() => {}));
+  fireEvent.change(screen.getByLabelText('Doanh nghiệp thống kê AI'), { target: { value: 'alpha' } });
+  await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith('7d', expect.any(AbortSignal), 'alpha'));
+  expect(screen.getByRole('button', { name: 'Alpha' })).toBeTruthy();
+  expect(screen.queryByText('Đang tải thống kê quản trị…')).toBeNull();
+});
+
 it('searches companies and paginates ten rows', async () => {
   mocks.get.mockResolvedValue({ ...fixture, enterprises: Array.from({ length: 12 }, (_, i) => ({ id: `co-${i}`, companyName: `Doanh nghiệp ${String(i).padStart(2, '0')}`, members: [], jobCount: 0, candidateCount: 0, matchCount: 0, inputTokens: 0, outputTokens: 0, calls: 0, actualCostUsd: '0' })) });
   render(<AdminDashboardPage />);
