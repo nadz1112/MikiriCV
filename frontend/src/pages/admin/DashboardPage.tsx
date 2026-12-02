@@ -1,4 +1,5 @@
 import { formatNumber } from '../../shared/utils/format';
+import { dashboardDates } from './dashboardDates';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { getAdminDashboard, type AdminDashboard, type DashboardRange, type EnterpriseActivity } from '../../services/adminDashboardApi';
@@ -13,7 +14,7 @@ export function AdminDashboardPage() {
   const [range, setRange] = useState<DashboardRange>('7d');
   const [companyId, setCompanyId] = useState('');
   const [period, setPeriod] = useState<{ from: string; to: string }>();
-  const [dates, setDates] = useState({ from: '', to: '' });
+  const [dates, setDates] = useState(() => dashboardDates());
 
   const [data, setData] = useState<AdminDashboard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -53,9 +54,9 @@ export function AdminDashboardPage() {
   return <div className="space-y-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-2xl font-bold">Dashboard quản trị</h1><p className="mt-1 text-sm text-slate-500">Tổng quan dữ liệu và hoạt động AI toàn hệ thống.</p></div>
-      <label className="text-sm font-medium">Khoảng thời gian AI <select aria-label="Khoảng thời gian AI" value={range} onChange={(event) => { const value = event.target.value; if (value === '7d' || value === '30d' || value === 'all') { setRange(value); setPeriod(undefined); } }} className="ml-2 rounded-lg border border-slate-300 bg-white px-3 py-2"><option value="7d">7 ngày</option><option value="30d">30 ngày</option><option value="all">Tất cả</option></select></label>
+      <label className="text-sm font-medium">Khoảng thời gian AI <select aria-label="Khoảng thời gian AI" value={range} onChange={(event) => { const value = event.target.value; if (value === '7d' || value === '30d' || value === 'all') { setRange(value); setPeriod(undefined); setDates(value === 'all' ? { from: '', to: '' } : dashboardDates(value === '30d' ? 30 : 7)); } }} className="ml-2 rounded-lg border border-slate-300 bg-white px-3 py-2"><option value="7d">7 ngày</option><option value="30d">30 ngày</option><option value="all">Tất cả</option></select></label>
     </div>
-    <form className="flex flex-wrap items-end gap-3 text-sm" onSubmit={(e) => { e.preventDefault(); setPeriod(dates); }}><label>Từ ngày<input required type="date" className="ml-2 rounded-lg border p-2" value={dates.from} max={dates.to || undefined} onChange={(e) => setDates({ ...dates, from: e.target.value })} /></label><label>Đến ngày<input required type="date" className="ml-2 rounded-lg border p-2" value={dates.to} min={dates.from || undefined} onChange={(e) => setDates({ ...dates, to: e.target.value })} /></label><button className="rounded-lg bg-blue-700 px-3 py-2 text-white">Áp dụng</button>{period && <button type="button" onClick={() => setPeriod(undefined)}>Xóa lọc ngày</button>}</form>
+    <form className="flex flex-wrap items-end gap-3 text-sm" onSubmit={(e) => { e.preventDefault(); setPeriod(dates); }}><label>Từ ngày<input required type="date" className="ml-2 rounded-lg border p-2" value={dates.from} max={dates.to || undefined} onChange={(e) => setDates({ ...dates, from: e.target.value })} /></label><label>Đến ngày<input required type="date" className="ml-2 rounded-lg border p-2" value={dates.to} min={dates.from || undefined} onChange={(e) => setDates({ ...dates, to: e.target.value })} /></label><button className="rounded-lg bg-blue-700 px-3 py-2 text-white">Áp dụng</button><button type="button" onClick={() => { setRange('7d'); setCompanyId(''); setPeriod(undefined); setDates(dashboardDates()); }}>Xóa lọc</button></form>
     {loading && <div role="status" className={`${panel} py-12 text-center text-slate-500`}>Đang tải thống kê quản trị…</div>}
     {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-red-800">{error}<button onClick={() => setRetry((value) => value + 1)} className="ml-3 rounded-lg border border-red-300 px-3 py-1 font-semibold">Thử lại</button></div>}
     {data && <>
