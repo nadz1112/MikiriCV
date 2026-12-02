@@ -1,13 +1,13 @@
 import { useEffect, useId, useState } from 'react';
 import { formatNumber } from '../../shared/utils/format';
 
-export function Pagination({ page, total, onChange, label, allowPageInput = false }: { page: number; total: number; onChange: (page: number) => void; label: string; allowPageInput?: boolean }) {
+export function Pagination({ page, total, onChange, label, allowPageInput = false, pageSize = 10 }: { page: number; total: number; onChange: (page: number) => void; label: string; allowPageInput?: boolean; pageSize?: number }) {
   const [draft, setDraft] = useState(String(page));
   const [error, setError] = useState('');
   const errorId = useId();
   useEffect(() => { setDraft(String(page)); setError(''); }, [page]);
-  if (total <= 10 && !allowPageInput) return null;
-  const pages = Math.max(1, Math.ceil(total / 10));
+  if (total <= pageSize && !allowPageInput) return null;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   return <nav aria-label={label} className="mt-3 flex flex-wrap items-center gap-3 text-sm"><button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={page <= 1} onClick={() => onChange(page - 1)}>Trước</button><span>Trang {page} / {pages} · {allowPageInput ? formatNumber(total) : total} mục</span><button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={page >= pages} onClick={() => onChange(page + 1)}>Sau</button>{allowPageInput && <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => {
     event.preventDefault();
     const next = Number(draft);

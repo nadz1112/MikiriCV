@@ -68,6 +68,44 @@ describe.skipIf(process.env.RUN_BILLING_INTEGRATION !== '1')('token billing with
   const headers = (id: string, role: 'ADMIN' | 'ENTERPRISE' = 'ENTERPRISE') => ({ 'Content-Type': 'application/json', 'X-Requested-With': 'CVMikiri', Cookie: `accessToken=${tokens({ id, role, tokenVersion: 0 }).access}` });
   const request = (id: string, path: string, method = 'GET', body?: unknown, role: 'ADMIN' | 'ENTERPRISE' = 'ENTERPRISE', key?: string) => fetch(`${base}${path}`, { method, headers: { ...headers(id, role), ...(key ? { 'Idempotency-Key': key } : {}) }, body: body ? JSON.stringify(body) : undefined });
 
+  it('N2 preserves a small directory and rejects non-admin company discovery', async () => {
+    const response = await request(admin, '/users/companies', 'GET', undefined, 'ADMIN');
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.totalCompanies).toBeLessThanOrEqual(50);
+    expect(result.data).toHaveLength(result.totalCompanies);
+    expect(result.compact).toBe(false);
+    expect((await request(a, '/users/companies')).status).toBe(403);
+  });
+
+  it('N2 limits a large directory to seven, searches globally and paginates without duplicates', async () => {
+    await db.company.createMany({ data: Array.from({ length: 51 }, (_, index) => ({ name: `N2 Directory ${String(index).padStart(2, '0')}`, key: `n2-${index}`, subscriptionStartedAt: new Date('2000-01-01T00:00:00Z') })) });
+    const response = await request(admin, '/users/companies?sort=recentActivity', 'GET', undefined, 'ADMIN');
+    const compact = await response.json();
+    expect(compact.totalCompanies).toBeGreaterThan(50);
+    expect(compact.data).toHaveLength(7);
+    expect(compact.compact).toBe(true);
+    const first = await (await request(admin, '/users/companies?view=all&limit=20&page=1&sort=name', 'GET', undefined, 'ADMIN')).json();
+    const second = await (await request(admin, '/users/companies?view=all&limit=20&page=2&sort=name', 'GET', undefined, 'ADMIN')).json();
+    expect(first.data).toHaveLength(20); expect(second.data).toHaveLength(20);
+    const ids = first.data.map((row: { id: string }) => row.id);
+    expect(second.data.every((row: { id: string }) => !ids.includes(row.id))).toBe(true);
+    const found = await (await request(admin, '/users/companies?search=N2%20Directory%2050', 'GET', undefined, 'ADMIN')).json();
+    expect(found.total).toBe(1); expect(found.data[0].name).toBe('N2 Directory 50');
+    expect((await request(admin, '/users/companies?limit=101', 'GET', undefined, 'ADMIN')).status).toBe(400);
+  });
+
+  it('N2 prioritizes the last AI call over login, then login over plan activity', async () => {
+    const aiTime = new Date('2026-01-01T00:00:00Z');
+    await db.user.update({ where: { id: a }, data: { lastLoginAt: new Date('2026-06-01T00:00:00Z') } });
+    await db.aiUsage.create({ data: { companyId: company, enterpriseId: a, model: 'test', succeeded: false, createdAt: aiTime, day: aiTime } });
+    const result = await (await request(admin, `/users/companies?search=${encodeURIComponent((await db.company.findUniqueOrThrow({ where: { id: company } })).name)}`, 'GET', undefined, 'ADMIN')).json();
+    expect(new Date(result.data[0].lastActivityAt).toISOString()).toBe(aiTime.toISOString());
+    await db.aiUsage.deleteMany({ where: { companyId: company } });
+    const fallback = await (await request(admin, `/users/companies?search=${encodeURIComponent((await db.company.findUniqueOrThrow({ where: { id: company } })).name)}`, 'GET', undefined, 'ADMIN')).json();
+    expect(new Date(fallback.data[0].lastActivityAt).toISOString()).toBe('2026-06-01T00:00:00.000Z');
+  });
+
   it('gives each HR the full plan balance and rejects concurrent overspending for only that HR', async () => {
     const initial = await billing.getAccountQuota(a);
     expect(initial).toMatchObject({ tokenLimit: 10000, remaining: 10000, used: 0 });

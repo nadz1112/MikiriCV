@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { billingApi } from '../../services/subscriptionApi';
-import { api } from '../../services/api';
+import { CompanyPicker } from '../../components/common/CompanyPicker';
 import { AiBillingPanel } from '../../components/common/AiBillingPanel';
 import { BillingAuditPanel, SystemServiceSettings, tokenDate } from '../../components/common/SubscriptionPlans';
 import { formatCurrency } from '../../shared/utils/format';
@@ -23,14 +23,9 @@ function PriceVersions({ revision }: { revision: number }) {
 }
 
 function AuditHistory() {
-  const [companies, setCompanies] = useState<Array<{ id: string; name: string }>>([]);
   const [scope, setScope] = useState('all');
-  useEffect(() => {
-    const controller = new AbortController();
-    void api.get('/users/companies', { signal: controller.signal }).then(({ data }) => { if (!controller.signal.aborted) setCompanies(data.data); }).catch(() => { /* All/system history is still available. */ });
-    return () => controller.abort();
-  }, []);
-  return <section className="space-y-4"><label className="block text-sm font-medium">Phạm vi nhật ký<select aria-label="Phạm vi nhật ký" value={scope} onChange={(event) => setScope(event.target.value)} className="ml-2 rounded-lg border border-slate-300 bg-white px-3 py-2"><option value="all">Tất cả thay đổi</option><option value="system">Bảng giá hệ thống</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}</select></label><BillingAuditPanel key={scope} refresh={0} scope={scope === 'all' || scope === 'system' ? scope : 'company'} companyId={scope === 'all' || scope === 'system' ? undefined : scope} initiallyOpen /></section>;
+  const companyId = scope === 'all' || scope === 'system' ? '' : scope;
+  return <section className="space-y-4"><div className="flex flex-wrap items-end gap-3"><CompanyPicker label="Công ty trong nhật ký" value={companyId} onChange={(id) => setScope(id || 'all')} /><label className="text-sm font-medium">Phạm vi nhật ký<select aria-label="Phạm vi nhật ký" value={companyId ? 'company' : scope} onChange={(event) => setScope(event.target.value)} className="ml-2 rounded-lg border border-slate-300 bg-white px-3 py-2"><option value="all">Tất cả thay đổi</option><option value="system">Bảng giá hệ thống</option>{companyId && <option value="company">Công ty đã chọn</option>}</select></label></div><BillingAuditPanel key={scope} refresh={0} scope={scope === 'all' || scope === 'system' ? scope : 'company'} companyId={companyId || undefined} initiallyOpen /></section>;
 }
 
 export function PlansPage() {

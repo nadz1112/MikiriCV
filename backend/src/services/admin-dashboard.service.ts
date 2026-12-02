@@ -1,6 +1,8 @@
 import { prisma } from '../config/database.js';
 import { env } from '../config/env.js';
-import { subscriptionDto } from './subscription.service.js';
+import { getPlans } from './subscription.service.js';
+import { companyListQuery, listAdminCompanies, type CompanyListQuery } from './admin-company-directory.service.js';
+import { AppError } from '../common/errors/app-error.js';
 import { Prisma } from '@prisma/client';
 
 function recordedCosts(rows: Array<{ _sum: { actualCostUsd?: Prisma.Decimal | null }; _count: { _all: number; actualCostUsd?: number } }>) {
@@ -18,8 +20,13 @@ export function vietnamDay(now = new Date()): Date {
   return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()));
 }
 
-export async function getAdminDashboard(range: DashboardRange, companyId?: string, period?: { from: string; to: string }) {
-  const companies = await prisma.company.findMany({ select: { id: true, name: true, plan: true, billingCycle: true, subscriptionStartedAt: true, subscriptionEndsAt: true } });
+export async function getAdminDashboard(range: DashboardRange, companyId?: string, period?: { from: string; to: string }, companyQuery: CompanyListQuery = companyListQuery.parse({})) {
+  const directory = await listAdminCompanies(companyQuery);
+  const companies = directory.data.map((row) => ({ ...row, subscriptionStartedAt: row.subscriptionStartedAt ? new Date(row.subscriptionStartedAt) : undefined, subscriptionEndsAt: row.subscriptionEndsAt ? new Date(row.subscriptionEndsAt) : null }));
+  if (companyId && !companies.some((row) => row.id === companyId)) {
+    const selected = await prisma.company.findUnique({ where: { id: companyId } });
+    if (selected) companies.push({ ...selected, lastActivityAt: null });
+  }
   if (companyId && !companies.some((company) => company.id === companyId)) {
     throw Object.assign(new Error('Không tìm thấy doanh nghiệp'), { status: 404, code: 'COMPANY_NOT_FOUND' });
   }
@@ -84,15 +91,33 @@ export async function getAdminDashboard(range: DashboardRange, companyId?: strin
       calls: ownerUsage.reduce((sum, row) => sum + row._count._all, 0), estimatedCostUsd: estimate(input, output), simulatedCostVnd: simulate(input, output),
     };
   });
-  const companyActivity = await Promise.all(companies.map(async (company) => {
+  const tokenTotals = new Map<string, number>();
+  for (const row of usageByOwner) if (row.companyId) tokenTotals.set(row.companyId, (tokenTotals.get(row.companyId) ?? 0) + (row._sum.inputTokens ?? 0) + (row._sum.outputTokens ?? 0) + (row._sum.thinkingTokens ?? 0));
+  let topIds = [...tokenTotals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([id]) => id);
+  if (companyQuery.plan) {
+    topIds = (await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT c.id FROM companies c LEFT JOIN ai_usage a ON a."companyId" = c.id ${start ? Prisma.sql`AND a.day >= ${start.toISOString().slice(0, 10)}::date AND a.day <= ${today.toISOString().slice(0, 10)}::date` : Prisma.empty}
+      WHERE c.plan = ${companyQuery.plan} GROUP BY c.id, c.name
+      ORDER BY COALESCE(SUM(COALESCE(a."inputTokens", 0) + COALESCE(a."outputTokens", 0) + COALESCE(a."thinkingTokens", 0)), 0) DESC, c.name, c.id LIMIT 5
+    `)).map((row) => row.id);
+  }
+  const missingTopIds = topIds.filter((id) => !companies.some((row) => row.id === id));
+  if (missingTopIds.length) {
+    const extra = await prisma.company.findMany({ where: { id: { in: missingTopIds } } });
+    companies.push(...extra.map((row) => ({ ...row, lastActivityAt: null })));
+  }
+  const plans = await getPlans();
+  const companyActivity = companies.map((company) => {
     const members = activity.filter((hr) => hr.companyId === company.id);
     const companyUsage = usageByOwner.filter((row) => row.companyId === company.id);
     const input = companyUsage.reduce((sum, row) => sum + (row._sum.inputTokens ?? 0), 0);
     const output = companyUsage.reduce((sum, row) => sum + (row._sum.outputTokens ?? 0), 0);
     const lastLogin = members.map((hr) => hr.lastLoginAt).filter((date): date is Date => date !== null).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+    const config = plans.find((plan) => plan.name === company.plan);
+    if (!config) throw new AppError(500, 'INVALID_PLAN', 'Cấu hình gói dịch vụ không hợp lệ');
     return {
-      id: company.id, companyName: company.name, fullName: company.name, lastLoginAt: lastLogin,
-      subscription: await subscriptionDto(company),
+      id: company.id, companyName: company.name, fullName: company.name, lastLoginAt: lastLogin, lastActivityAt: company.lastActivityAt,
+      subscription: { ...config, companyId: company.id, billingCycle: company.billingCycle, startsAt: company.subscriptionStartedAt?.toISOString(), endsAt: company.subscriptionEndsAt?.toISOString() ?? null },
       ...recordedCosts(companyUsage),
       hrCount: members.length, members,
       jobCount: members.reduce((sum, hr) => sum + hr.jobCount, 0),
@@ -101,12 +126,15 @@ export async function getAdminDashboard(range: DashboardRange, companyId?: strin
       inputTokens: input, outputTokens: output, thinkingTokens: companyUsage.reduce((sum, row) => sum + (row._sum.thinkingTokens ?? 0), 0),
       calls: companyUsage.reduce((sum, row) => sum + row._count._all, 0), estimatedCostUsd: estimate(input, output), simulatedCostVnd: simulate(input, output),
     };
-  }));
+  });
   // Legacy calls whose account was deleted before companies existed cannot be attributed.
   const deletedUsage = usageByOwner.filter((row) => !row.companyId);
   const deletedInput = deletedUsage.reduce((sum, row) => sum + (row._sum.inputTokens ?? 0), 0);
   const deletedOutput = deletedUsage.reduce((sum, row) => sum + (row._sum.outputTokens ?? 0), 0);
   return {
+    companyPagination: { page: directory.page, limit: directory.limit, total: directory.total, totalCompanies: directory.totalCompanies, compact: directory.compact },
+    selectedEnterprise: companyActivity.find((row) => row.id === companyId) ?? null,
+    topTokenEnterprises: (topIds.length ? topIds.flatMap((id) => companyActivity.find((row) => row.id === id) ?? []) : companyActivity.slice(0, 5)).map((row) => ({ ...row, members: [] })),
     range,
     companyId: companyId ?? null,
     aiUsageSince: earliestUsage?.createdAt.toISOString() ?? null,
@@ -126,7 +154,7 @@ export async function getAdminDashboard(range: DashboardRange, companyId?: strin
         return { date, ...recordedCosts(row ? [row] : []), inputTokens: input, outputTokens: output, calls: row?._count._all ?? 0, estimatedCostUsd: estimate(input, output), simulatedCostVnd: simulate(input, output) };
       }),
     },
-    enterprises: [...companyActivity, ...(deletedUsage.length ? [{
+    enterprises: [...directory.data.flatMap((company) => companyActivity.find((row) => row.id === company.id) ?? []), ...(deletedUsage.length && !directory.compact && directory.page === 1 && !companyQuery.search && !companyQuery.plan ? [{
       id: null, fullName: 'Tài khoản đã xóa', companyName: 'Tài khoản đã xóa', lastLoginAt: null,
       ...recordedCosts(deletedUsage),
       jobCount: 0, candidateCount: 0, matchCount: 0, inputTokens: deletedInput, outputTokens: deletedOutput,

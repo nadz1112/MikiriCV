@@ -7,6 +7,7 @@ const AdminDashboardPage = () => <MemoryRouter><CompaniesPage /></MemoryRouter>;
 import type { AdminDashboard } from '../../services/adminDashboardApi';
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock('../../services/api', () => ({ api: { get: async () => ({ data: { data: [{ id: 'alpha', name: 'Alpha' }], total: 1, limit: 50 } }) } }));
 vi.mock('../../services/adminDashboardApi', () => ({ getAdminDashboard: mocks.get }));
 vi.mock('../../services/subscriptionApi', () => ({ updateSubscription: vi.fn(), billingApi: { company: async () => ({ accounts: [] }), plans: async () => [], info: async () => ({ model: 'test', billingMode: 'FREE' }) } }));
 const company = { id: 'alpha', companyName: 'Alpha', fullName: 'Alpha', lastLoginAt: null, hrCount: 0, members: [], jobCount: 0, candidateCount: 0, matchCount: 0, inputTokens: 0, outputTokens: 0, calls: 0, estimatedCostUsd: null };
@@ -68,7 +69,7 @@ describe('Dashboard quản trị', () => {
     render(<AdminDashboardPage/>);
     await screen.findByText('Chưa có tài khoản doanh nghiệp.');
     fireEvent.change(screen.getByLabelText('Khoảng thời gian AI'), { target: { value: '30d' } });
-    await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith('30d', expect.any(AbortSignal), undefined));
+    await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith('30d', expect.any(AbortSignal), undefined, undefined, expect.objectContaining({ companyPage: 1 })));
   });
   it('sorts company activity by JD count', async () => {
     const activity = { hrCount: 0, members: [], fullName: 'Nhân sự', lastLoginAt: null, candidateCount: 0, matchCount: 0, inputTokens: 0, outputTokens: 0, calls: 0, estimatedCostUsd: null };
@@ -99,8 +100,9 @@ describe('Dashboard quản trị', () => {
     expect(within(details).getByText('120')).toBeTruthy();
     fireEvent.click(within(details).getByRole('button', { name: 'Thu gọn' }));
     expect(screen.queryByRole('region', { name: 'HR thuộc Alpha' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('Doanh nghiệp thống kê AI'), { target: { value: 'alpha' } });
-    await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith('7d', expect.any(AbortSignal), 'alpha'));
+    fireEvent.focus(screen.getByLabelText('Doanh nghiệp thống kê AI'));
+    fireEvent.click(within(await screen.findByRole('option', { name: 'Alpha' })).getByRole('button'));
+    await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith('7d', expect.any(AbortSignal), 'alpha', undefined, expect.objectContaining({ companyPage: 1 })));
   });
 });
 
@@ -138,10 +140,25 @@ it('A2 keeps company activity visible while company selection refetches in the b
   render(<AdminDashboardPage />);
   await screen.findByRole('button', { name: 'Alpha' });
   mocks.get.mockImplementation(() => new Promise(() => {}));
-  fireEvent.change(screen.getByLabelText('Doanh nghiệp thống kê AI'), { target: { value: 'alpha' } });
-  await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith('7d', expect.any(AbortSignal), 'alpha'));
+  fireEvent.focus(screen.getByLabelText('Doanh nghiệp thống kê AI'));
+    fireEvent.click(within(await screen.findByRole('option', { name: 'Alpha' })).getByRole('button'));
+  await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith('7d', expect.any(AbortSignal), 'alpha', undefined, expect.objectContaining({ companyPage: 1 })));
   expect(screen.getByRole('button', { name: 'Alpha' })).toBeTruthy();
   expect(screen.queryByText('Đang tải thống kê quản trị…')).toBeNull();
+});
+
+it('N2 preserves the seven recent companies until an explicit table sort is requested', async () => {
+  mocks.get.mockResolvedValue({ ...fixture, companyPagination: { totalCompanies: 60, total: 60, page: 1, limit: 7, compact: true }, enterprises: ['Beta', 'Zeta', 'Alpha', 'Gamma', 'Delta', 'Epsilon', 'Eta'].map((name) => ({ ...company, id: name, companyName: name })) });
+  render(<AdminDashboardPage />);
+  await screen.findByRole('button', { name: 'Beta' });
+  const rows = () => within(screen.getByRole('table')).getAllByRole('row');
+  expect(rows()).toHaveLength(8);
+  expect(rows()[1].textContent).toContain('Beta');
+  expect(screen.queryByRole('navigation', { name: 'Phân trang doanh nghiệp' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^Doanh nghiệp/ }));
+  expect(rows()[1].textContent).toContain('Zeta');
+  fireEvent.click(screen.getByRole('button', { name: /^Doanh nghiệp/ }));
+  expect(rows()[1].textContent).toContain('Alpha');
 });
 
 it('searches companies and paginates ten rows', async () => {

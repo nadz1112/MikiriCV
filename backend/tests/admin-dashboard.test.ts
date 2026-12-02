@@ -3,8 +3,8 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 const db = vi.hoisted(() => ({
-  company: { findMany: vi.fn() },
-  servicePlan: { findUniqueOrThrow: async () => ({ name: 'FREE', tokenLimit: 100000, cycleDays: 30, maxCvPerCall: 1 }) },
+  company: { findMany: vi.fn(), findUnique: vi.fn() },
+  servicePlan: { findMany: async () => [{ name: 'FREE', tokenLimit: 100000, cycleDays: 30, maxCvPerCall: 1 }] },
   user: { findUnique: vi.fn(), findMany: vi.fn(), groupBy: vi.fn() },
   jobDescription: { count: vi.fn(), groupBy: vi.fn() },
   candidate: { count: vi.fn(), groupBy: vi.fn(), findMany: vi.fn() },
@@ -12,6 +12,10 @@ const db = vi.hoisted(() => ({
   aiUsage: { aggregate: vi.fn(), groupBy: vi.fn(), count: vi.fn(), findFirst: vi.fn() },
 }));
 vi.mock('../src/config/database.js', () => ({ prisma: db }));
+vi.mock('../src/services/admin-company-directory.service.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/services/admin-company-directory.service.js')>(),
+  listAdminCompanies: async () => { const data = await db.company.findMany(); return { data, page: 1, limit: 50, total: data.length, totalCompanies: data.length, compact: false }; },
+}));
 const planFields = { plan: 'FREE', billingCycle: 'MONTHLY', quotaMonth: null, monthlyUsed: 0 };
 
 describe('GET /api/admin/dashboard', () => {
@@ -35,6 +39,7 @@ describe('GET /api/admin/dashboard', () => {
   afterAll(() => new Promise<void>((resolve, reject) => { if (!server) { resolve(); return; } server.close((error) => error ? reject(error) : resolve()); }));
   beforeEach(() => {
     vi.clearAllMocks();
+    db.company.findUnique.mockResolvedValue(null);
     db.company.findMany.mockResolvedValue([{ ...planFields, id: 'company-a', name: 'Công ty mẫu' }]);
     db.user.groupBy.mockResolvedValue([{ isActive: true, _count: { _all: 2 } }, { isActive: false, _count: { _all: 1 } }]);
     db.user.findMany.mockResolvedValue([{ id: 'hr', fullName: 'Nhân sự mẫu', email: 'hr@example.test', isActive: true, companyId: 'company-a', companyName: 'Công ty mẫu', lastLoginAt: null }]);

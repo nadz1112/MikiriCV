@@ -7,6 +7,7 @@ import { requireRole } from '../middlewares/auth.middleware.js';
 import { toAdminUserDto as safeUser } from '../common/mappers/user.mapper.js';
 import { checkedCompanyMembership } from '../services/company.service.js';
 import { fileStorage } from '../modules/storage/file-storage.js';
+import { companyListQuery, listAdminCompanies } from '../services/admin-company-directory.service.js';
 
 const router = Router();
 router.use(requireRole('ADMIN'));
@@ -18,8 +19,7 @@ const temporaryPasswordSchema = z.string()
 
 router.get('/companies', async (req, res, next) => {
   try {
-    const plan = z.enum(['FREE', 'PLUS']).optional().parse(req.query.plan);
-    res.json({ success: true, data: await prisma.company.findMany({ where: plan ? { plan } : {}, select: { id: true, name: true, plan: true }, orderBy: { name: 'asc' } }) });
+    res.json({ success: true, ...await listAdminCompanies(companyListQuery.parse(req.query)) });
   } catch (err) { next(err); }
 });
 
