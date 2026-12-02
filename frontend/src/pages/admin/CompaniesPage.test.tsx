@@ -8,7 +8,8 @@ import type { AdminDashboard } from '../../services/adminDashboardApi';
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../../services/adminDashboardApi', () => ({ getAdminDashboard: mocks.get }));
-vi.mock('../../services/subscriptionApi', () => ({ updateSubscription: vi.fn(), billingApi: { plans: async () => [], info: async () => ({ model: 'test', billingMode: 'FREE' }) } }));
+vi.mock('../../services/subscriptionApi', () => ({ updateSubscription: vi.fn(), billingApi: { company: async () => ({ accounts: [] }), plans: async () => [], info: async () => ({ model: 'test', billingMode: 'FREE' }) } }));
+const company = { id: 'alpha', companyName: 'Alpha', fullName: 'Alpha', lastLoginAt: null, hrCount: 0, members: [], jobCount: 0, candidateCount: 0, matchCount: 0, inputTokens: 0, outputTokens: 0, calls: 0, estimatedCostUsd: null };
 const fixture: AdminDashboard = {
   aiUsageSince: null,
   range: '7d', overview: { totalUsers: 0, activeUsers: 0, lockedUsers: 0, totalJobs: 0, totalCandidates: 0, failedCandidates: 0, totalMatches: 0 },
@@ -18,8 +19,9 @@ afterEach(cleanup);
 beforeEach(() => { vi.clearAllMocks(); mocks.get.mockResolvedValue(fixture); });
 describe('Dashboard quản trị', () => {
   it('shows recorded free costs without presenting simulated money as an expense', async () => {
-    mocks.get.mockResolvedValue({ ...fixture, ai: { ...fixture.ai, billingMode: 'FREE', inputTokens: 311, outputTokens: 110, simulatedCostVnd: 6.41, actualCostUsd: '0', callsWithoutPrice: 0 } });
+    mocks.get.mockResolvedValue({ ...fixture, enterprises: [company], ai: { ...fixture.ai, billingMode: 'FREE', inputTokens: 311, outputTokens: 110, simulatedCostVnd: 6.41, actualCostUsd: '0', callsWithoutPrice: 0 } });
     render(<AdminDashboardPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Alpha' }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Sử dụng AI' }));
     expect((await screen.findAllByText('0 USD')).length).toBeGreaterThan(0);
     expect(screen.queryByText(/API Free tier|API đang dùng Free tier|Áp dụng cho cả FREE và PLUS/)).toBeNull();
@@ -31,10 +33,11 @@ describe('Dashboard quản trị', () => {
   });
   it('shows loading and empty states', async () => {
     render(<AdminDashboardPage/>);
-    expect(screen.getByRole('status').textContent).toContain('Đang tải');
+    expect(screen.getByText('Đang tải thống kê quản trị…')).toBeTruthy();
     expect(await screen.findByText('Chưa có tài khoản doanh nghiệp.')).toBeTruthy();
     expect(screen.queryByText('Phân bổ điểm toàn hệ thống')).toBeNull();
-    expect(screen.getByRole('region', { name: 'Quản lý gói và token' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Cấu hình dịch vụ toàn hệ thống' })).toBeTruthy();
+    expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByText('FREE — Trải nghiệm cơ bản')).toBeNull();
     expect(screen.queryByText('Khuyên dùng')).toBeNull();
 
@@ -89,6 +92,7 @@ describe('Dashboard quản trị', () => {
     mocks.get.mockResolvedValue({ ...fixture, enterprises: [{ id: 'alpha', companyName: 'Alpha', fullName: 'Alpha', lastLoginAt: null, hrCount: 1, members: [hr], jobCount: 2, candidateCount: 3, matchCount: 1, inputTokens: 120, outputTokens: 30, calls: 1, estimatedCostUsd: null }] });
     render(<AdminDashboardPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Alpha' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xem HR' }));
     const details = await screen.findByRole('region', { name: 'HR thuộc Alpha' });
     expect(within(details).getByText('hr@alpha.test')).toBeTruthy();
     expect(within(details).getByText('120')).toBeTruthy();
@@ -97,6 +101,35 @@ describe('Dashboard quản trị', () => {
     fireEvent.change(screen.getByLabelText('Doanh nghiệp thống kê AI'), { target: { value: 'alpha' } });
     await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith('7d', expect.any(AbortSignal), 'alpha'));
   });
+});
+
+it('keeps system settings collapsed when selecting a company and returning to all companies', async () => {
+  mocks.get.mockResolvedValue({ ...fixture, enterprises: [company] });
+  render(<AdminDashboardPage />);
+  await screen.findByRole('button', { name: 'Alpha' });
+  const settings = screen.getByRole('region', { name: 'Cấu hình dịch vụ toàn hệ thống' });
+  fireEvent.click(within(settings).getByRole('button', { name: 'Thu gọn' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Alpha' }));
+  expect(within(settings).getByRole('button', { name: 'Mở rộng' }).getAttribute('aria-expanded')).toBe('false');
+  expect(screen.getByRole('tab', { name: 'Gói dịch vụ' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '← Tất cả doanh nghiệp' }));
+  expect(screen.queryByRole('tab')).toBeNull();
+  expect(within(settings).getByRole('button', { name: 'Mở rộng' })).toBeTruthy();
+});
+
+it('filters plans and selects a company from any table cell while keeping the list visible', async () => {
+  const subscription = { companyId: 'alpha', name: 'PLUS', billingCycle: 'MONTHLY', tokenLimit: 3000000, cycleDays: 30, endsAt: null };
+  mocks.get.mockResolvedValue({ ...fixture, enterprises: [{ ...company, jobCount: 42, hrCount: 1, subscription }, { ...company, id: 'beta', companyName: 'Beta', subscription: { ...subscription, name: 'FREE' } }] });
+  render(<AdminDashboardPage />);
+  await screen.findByRole('button', { name: 'Alpha' });
+  fireEvent.change(screen.getByLabelText('Lọc theo gói'), { target: { value: 'PLUS' } });
+  expect(screen.queryByRole('button', { name: 'Beta' })).toBeNull();
+  fireEvent.click(screen.getByRole('cell', { name: '42' }));
+  const row = screen.getByRole('button', { name: 'Alpha' }).closest('tr')!;
+  expect(row.className).toContain('bg-blue-50');
+  expect(within(row).getByRole('progressbar')).toBeTruthy();
+  expect(screen.getByRole('columnheader', { name: 'Gói dịch vụ' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'Gói dịch vụ' })).toBeTruthy();
 });
 
 it('searches companies and paginates ten rows', async () => {
