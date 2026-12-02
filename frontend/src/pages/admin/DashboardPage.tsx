@@ -1,7 +1,7 @@
 import { formatNumber } from '../../shared/utils/format';
 import { dashboardDates } from './dashboardDates';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { AdminUsageCharts } from './AdminUsageCharts';
 import { getAdminDashboard, type AdminDashboard, type DashboardRange, type EnterpriseActivity } from '../../services/adminDashboardApi';
 import { useAutoRefresh } from '../../shared/hooks/useAutoRefresh';
 import { Link } from 'react-router-dom';
@@ -65,15 +65,13 @@ export function AdminDashboardPage() {
           ['Tài khoản HR', data.overview.totalUsers], ['Đang hoạt động', data.overview.activeUsers], ['Đã khóa', data.overview.lockedUsers],
           ['JD', data.overview.totalJobs], ['CV', data.overview.totalCandidates], ['Kết quả matching', data.overview.totalMatches],
         ] as const).map(([label, amount]) => <div key={label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-sm text-slate-600">{label}</p><p className="mt-2 text-2xl font-bold tabular-nums">{formatNumber(amount ?? 0)}</p></div>)}
+      </section>
       <section className={panel}><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">Xu hướng sử dụng token</h2><label className="text-sm font-medium">Doanh nghiệp <select aria-label="Doanh nghiệp thống kê AI" value={companyId} onChange={(event) => setCompanyId(event.target.value)} className="ml-2 rounded-lg border border-slate-300 bg-white px-3 py-2"><option value="">Tất cả doanh nghiệp</option>{enterprises.filter((enterprise) => enterprise.id !== null).map((enterprise) => <option key={enterprise.id} value={enterprise.id!}>{enterprise.companyName}</option>)}</select></label></div>
 
 
 
 
-        {data.ai.calls === 0 ? <p className="py-12 text-center text-slate-500">Chưa có lịch sử sử dụng AI trong khoảng thời gian này.</p> : <>
-          <div className="mt-5 h-64"><ResponsiveContainer width="100%" height="100%"><LineChart data={data.ai.daily}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="date"/><YAxis allowDecimals={false} tickFormatter={(value: number) => formatNumber(value)}/><Tooltip formatter={(value: number) => formatNumber(value)}/><Legend/><Line name="Token đầu vào" dataKey="inputTokens" stroke="#2563eb" dot={false}/><Line name="Token đầu ra" dataKey="outputTokens" stroke="#7c3aed" dot={false}/></LineChart></ResponsiveContainer></div>
-
-        </>}
+        <AdminUsageCharts ai={data.ai} />
       </section>
       <section className={panel}><h2 className="text-lg font-bold">Gói sắp hết hạn</h2>{enterprises.filter((row) => row.subscription?.endsAt && new Date(row.subscription.endsAt).getTime() >= Date.now() && new Date(row.subscription.endsAt).getTime() <= Date.now() + 7 * 86400000).map((row) => <Link key={row.id} className="mt-3 block text-sm text-amber-700" to={`/admin/companies?companyId=${row.id}`}>{row.companyName} · {new Date(row.subscription!.endsAt!).toLocaleDateString('vi-VN')}</Link>)}{!enterprises.some((row) => row.subscription?.endsAt && new Date(row.subscription.endsAt).getTime() >= Date.now() && new Date(row.subscription.endsAt).getTime() <= Date.now() + 7 * 86400000) && <p className="mt-3 text-sm text-slate-500">Không có gói hết hạn trong 7 ngày tới.</p>}</section>
       <section aria-label="Top 5 token" className={panel}><h2 className="text-lg font-bold">Top 5 doanh nghiệp sử dụng token</h2>
