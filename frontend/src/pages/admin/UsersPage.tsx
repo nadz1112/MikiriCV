@@ -1,3 +1,4 @@
+import { CompanyNameInput } from './CompanyNameInput';
 import { ModalPortal } from '../../components/common/ModalPortal';
 import { AccountActions } from '../../components/common/AccountActions';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -21,8 +22,6 @@ type CreateFieldErrors = Partial<Record<keyof CreateEnterpriseForm, string>>;
 interface Enterprise { id: string; email: string; fullName: string; companyName: string | null; isActive: boolean; lastLoginAt: string | null; jobCount: number; candidateCount: number }
 const generatePassword = () => { const bytes = crypto.getRandomValues(new Uint8Array(12)); const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; return `A${Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join('')}7`; };
 export function UsersPage() {
-  const [companies, setCompanies] = useState<Array<{ id: string; name: string }>>([]);
-  const [companyError, setCompanyError] = useState('');
   const [users, setUsers] = useState<Enterprise[]>([]); const [search, setSearch] = useState(''); const [active, setActive] = useState(''); const [page, setPage] = useState(1); const [total, setTotal] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const [showCreate, setShowCreate] = useState(false); const [tempPassword, setTempPassword] = useState(''); const [form, setForm] = useState({ email: '', fullName: '', companyName: '', password: '' });
   const [createErrors, setCreateErrors] = useState<CreateFieldErrors>({});
@@ -39,13 +38,6 @@ export function UsersPage() {
   const [editError, setEditError] = useState('');
   const [isEditing, setIsEditing] = useState(false);
   const listRequest = useRef(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    void api.get('/users/companies', { signal: controller.signal }).then(({ data }) => {
-      if (!controller.signal.aborted) { setCompanies(data.data); setCompanyError(''); }
-    }).catch(() => { if (!controller.signal.aborted) setCompanyError('Không thể tải danh sách doanh nghiệp hiện có.'); });
-    return () => controller.abort();
-  }, [showCreate, editTarget]);
   const [confirmDelete, setConfirmDelete] = useState<{ user: Enterprise; jobCount: number; candidateCount: number } | null>(null);
   const load = useCallback(async (background = false, signal?: AbortSignal) => {
     const request = ++listRequest.current;
@@ -127,9 +119,7 @@ export function UsersPage() {
   const remove = async (user: Enterprise) => { try { const { data } = await api.get(`/users/${user.id}`); setConfirmDelete({ user, jobCount: data.data.jobCount, candidateCount: data.data.candidateCount }); } catch { setError('Không thể tải thông tin xóa tài khoản.'); } };
   const confirmRemove = async () => { if (!confirmDelete) return; try { await api.delete(`/users/${confirmDelete.user.id}`); setConfirmDelete(null); await load(); } catch { setError('Không thể xóa tài khoản.'); } };
   return <div className="space-y-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">Quản lý tài khoản doanh nghiệp</h1><p className="mt-1 text-sm text-slate-500">Tạo và quản lý quyền truy cập của các doanh nghiệp.</p></div><button onClick={() => setShowCreate(true)} className="rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white">Tạo tài khoản</button></div>
-    <datalist id="company-options">{companies.map((company) => <option key={company.id} value={company.name} />)}</datalist>
     <p className="text-sm text-slate-500">Mỗi doanh nghiệp có thể có nhiều tài khoản HR. Khi tạo hoặc sửa HR, chọn tên doanh nghiệp hiện có hoặc nhập tên doanh nghiệp mới.</p>
-    {companyError && <p role="alert" className="text-sm text-red-700">{companyError}</p>}
     {tempPassword && <div role="status" className="flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm"><span>Mật khẩu tạm (chỉ hiển thị lần này): <strong>{tempPassword}</strong></span><button onClick={() => void navigator.clipboard.writeText(tempPassword)} className="font-semibold text-blue-700">Sao chép</button><button onClick={() => setTempPassword('')} aria-label="Đóng">×</button></div>}
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     <div className="flex flex-wrap gap-3"><input value={search} onChange={(e) => { setPage(1); setSearch(e.target.value); }} placeholder="Tìm tên, email hoặc công ty" className="min-w-64 rounded-lg border border-slate-300 px-3 py-2"/><select value={active} onChange={(e) => setActive(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2"><option value="">Tất cả trạng thái</option><option value="true">Hoạt động</option><option value="false">Đã khóa</option></select></div>
@@ -142,7 +132,7 @@ export function UsersPage() {
         {([['email','Email'],['fullName','Họ tên'],['companyName','Tên công ty'],['password','Mật khẩu tạm']] as const).map(([key,label]) => <div key={key}>
           <label htmlFor={`create-${key}`} className="block text-sm font-medium">{label}</label>
           <div className="relative">
-            <input id={`create-${key}`} list={key === 'companyName' ? 'company-options' : undefined} required disabled={isCreating} value={form[key]} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setCreateErrors((current) => ({ ...current, [key]: undefined })); }} type={key === 'password' ? showCreatePassword ? 'text' : 'password' : key === 'email' ? 'email' : 'text'} autoComplete={key === 'password' ? 'new-password' : undefined} aria-invalid={Boolean(createErrors[key])} aria-describedby={[key === 'password' ? 'create-password-help' : '', createErrors[key] ? `create-${key}-error` : ''].filter(Boolean).join(' ') || undefined} className={`mt-1 w-full rounded-lg border px-3 py-2 ${key === 'password' ? 'pr-12' : ''}`} />
+            {key === 'companyName' ? <CompanyNameInput id={`create-${key}`} value={form[key]} disabled={isCreating} invalid={Boolean(createErrors[key])} describedBy={createErrors[key] ? `create-${key}-error` : undefined} onChange={(value) => { setForm({ ...form, [key]: value }); setCreateErrors((current) => ({ ...current, [key]: undefined })); }} /> : <input id={`create-${key}`} required disabled={isCreating} value={form[key]} onChange={(event) => { setForm({ ...form, [key]: event.target.value }); setCreateErrors((current) => ({ ...current, [key]: undefined })); }} type={key === 'password' ? showCreatePassword ? 'text' : 'password' : key === 'email' ? 'email' : 'text'} autoComplete={key === 'password' ? 'new-password' : undefined} aria-invalid={Boolean(createErrors[key])} aria-describedby={[key === 'password' ? 'create-password-help' : '', createErrors[key] ? `create-${key}-error` : ''].filter(Boolean).join(' ') || undefined} className={`mt-1 w-full rounded-lg border px-3 py-2 ${key === 'password' ? 'pr-12' : ''}`} />}
             {key === 'password' && <button type="button" disabled={isCreating} onClick={() => setShowCreatePassword((current) => !current)} aria-label={showCreatePassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={showCreatePassword} className="absolute inset-y-0 right-3 mt-1 text-slate-500">{showCreatePassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>}
           </div>
           {key === 'password' && <p id="create-password-help" className="mt-1 text-xs text-slate-500">Ít nhất 8 ký tự, gồm chữ cái (A–Z) và chữ số. Tài khoản sẽ phải đổi mật khẩu khi đăng nhập lần đầu.</p>}
@@ -158,7 +148,7 @@ export function UsersPage() {
         <p className="text-sm text-slate-500">Email: {editTarget.email}</p>
         {editError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{editError}</p>}
         <div><label htmlFor="edit-fullName" className="block text-sm font-medium">Họ tên</label><input id="edit-fullName" required disabled={isEditing} value={editForm.fullName} onChange={(event) => { setEditForm({ ...editForm, fullName: event.target.value }); setEditError(''); }} className="mt-1 w-full rounded-lg border px-3 py-2" /></div>
-        <div><label htmlFor="edit-companyName" className="block text-sm font-medium">Tên công ty</label><input id="edit-companyName" list="company-options" required disabled={isEditing} value={editForm.companyName} onChange={(event) => { setEditForm({ ...editForm, companyName: event.target.value }); setEditError(''); }} className="mt-1 w-full rounded-lg border px-3 py-2" /><p className="mt-1 text-sm text-slate-500">Chọn doanh nghiệp hiện có để gán HR. Lịch sử token vẫn được giữ tại doanh nghiệp phát sinh.</p></div>
+        <div><label htmlFor="edit-companyName" className="block text-sm font-medium">Tên công ty</label><CompanyNameInput id="edit-companyName" disabled={isEditing} value={editForm.companyName} onChange={(value) => { setEditForm({ ...editForm, companyName: value }); setEditError(''); }} /><p className="mt-1 text-sm text-slate-500">Chọn doanh nghiệp hiện có để gán HR. Lịch sử token vẫn được giữ tại doanh nghiệp phát sinh.</p></div>
         <div className="flex justify-end"><button disabled={isEditing} className="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{isEditing ? 'Đang lưu…' : 'Lưu thay đổi'}</button></div>
       </form>
     </div></ModalPortal>}

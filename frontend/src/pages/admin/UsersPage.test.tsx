@@ -168,3 +168,11 @@ it('refreshes HR activity on focus without overwriting the open edit draft', asy
   expect(name.value).toBe('Bản nháp chưa lưu');
   expect(mocks.put).not.toHaveBeenCalled();
 });
+
+ it('A1 uses free text company inputs without a native dropdown', async () => {
+  const { dialog } = await openForm();
+  const input = within(dialog).getByLabelText('Tên công ty') as HTMLInputElement;
+  expect(input.type).toBe('text');
+  expect(input.hasAttribute('list')).toBe(false);
+  expect(document.querySelector('datalist')).toBeNull();
+});
