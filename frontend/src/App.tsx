@@ -32,6 +32,10 @@ export function ProtectedRoute({ roles }: { roles?: Array<'ADMIN' | 'ENTERPRISE'
 function AppRoutes() {
   const { user, fetchMe, setUnauthenticated } = useAuthStore();
   const navigate = useNavigate();
+  const location = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [location.pathname]);
   useAutoRefresh(() => useSubscriptionStore.getState().refreshBalance(), user?.role === 'ENTERPRISE' && !user.mustChangePassword);
   useEffect(() => { useAccountDialogsStore.getState().close(); }, [user?.id]);
 

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Clock,
   LoaderCircle,
+  Play,
   RotateCcw,
   StopCircle,
   X,
@@ -16,6 +17,7 @@ interface MatchingJobProgressPanelProps {
   isRetrying: boolean;
   onCancel: () => void;
   onRetryFailed: () => void;
+  onResumeCancelled?: () => void;
   onDismiss: () => void;
 }
 
@@ -40,12 +42,14 @@ export const MatchingJobProgressPanel: React.FC<MatchingJobProgressPanelProps> =
   isRetrying,
   onCancel,
   onRetryFailed,
+  onResumeCancelled,
   onDismiss,
 }) => {
   const isTerminal = ['COMPLETED', 'CANCELLED', 'FAILED'].includes(job.status);
   const percent = job.total > 0 ? Math.min(100, Math.round((job.processed / job.total) * 100)) : 0;
   const items = job.items ?? [];
   const failedItems = items.filter((item) => item.status === 'FAILED');
+  const cancelledItems = items.filter((item) => item.status === 'SKIPPED' && item.errorCode === 'JOB_CANCELLED');
   const completedWithErrors = job.status === 'COMPLETED' && job.failed > 0;
   const allFailed = completedWithErrors && job.failed === job.total;
   const statusInfo = completedWithErrors
@@ -95,6 +99,18 @@ export const MatchingJobProgressPanel: React.FC<MatchingJobProgressPanelProps> =
             >
               <StopCircle className="h-3.5 w-3.5" />
               <span>{job.cancelRequested ? 'Đang dừng...' : 'Dừng đánh giá'}</span>
+            </button>
+          )}
+
+          {isTerminal && cancelledItems.length > 0 && onResumeCancelled && (
+            <button
+              type="button"
+              disabled={isRetrying}
+              onClick={onResumeCancelled}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
+            >
+              <Play className="h-3.5 w-3.5" />
+              <span>Tiếp tục đánh giá ({cancelledItems.length})</span>
             </button>
           )}
 

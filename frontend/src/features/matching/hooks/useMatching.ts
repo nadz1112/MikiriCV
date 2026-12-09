@@ -39,6 +39,7 @@ export function useMatching(initialJobId?: string, initialCandidateIds?: string[
 
   const [insightCandidate, setInsightCandidate] = useState<Candidate | null>(null);
   const [insightMatchResult, setInsightMatchResult] = useState<MatchResult | null>(null);
+  const [insightSection, setInsightSection] = useState<'overview' | 'score' | 'skills'>('overview');
   const [candidateToDelete, setCandidateToDelete] = useState<Candidate | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -283,9 +284,41 @@ export function useMatching(initialJobId?: string, initialCandidateIds?: string[
     }
   };
 
+  const handleResumeCancelledItems = async () => {
+    if (!activeJob || isRunning) return;
+    const cancelledIds = (activeJob.items ?? [])
+      .filter((item) => item.status === 'SKIPPED' && item.errorCode === 'JOB_CANCELLED')
+      .map((item) => item.candidateId);
+    if (cancelledIds.length === 0) return;
+
+    setIsRunning(true);
+    try {
+      if (cancelledIds.length > 1 && typeof matchingFeatureApi.createJob === 'function') {
+        await startAsyncJob(activeJob.jobDescriptionId, cancelledIds);
+        return;
+      }
+      const res = await matchingFeatureApi.run(activeJob.jobDescriptionId, cancelledIds);
+      if (!res.success) throw new Error(res.message || 'AI Matching thất bại');
+      toast.success(res.message || `Hoàn tất đánh giá ${cancelledIds.length} ứng viên còn lại`);
+      setActiveJob(null);
+      await loadLeaderboard(activeJob.jobDescriptionId);
+      void fetchJobs();
+    } catch (error) {
+      showMatchingQuotaError(error);
+      if (error instanceof Error && !('response' in error)) toast.error(error.message);
+    } finally {
+      void useSubscriptionStore.getState().refreshBalance();
+      setIsRunning(false);
+    }
+  };
+
   const dismissActiveJob = () => setActiveJob(null);
 
-  const handleOpenInsight = async (result: MatchResult) => {
+  const handleOpenInsight = async (
+    result: MatchResult,
+    section: 'overview' | 'score' | 'skills' = 'overview',
+  ) => {
+    setInsightSection(section);
     setInsightMatchResult(result);
     const baseCandidate: Candidate = result.candidate || {
       id: result.candidateId,
@@ -352,6 +385,7 @@ export function useMatching(initialJobId?: string, initialCandidateIds?: string[
     isCancellingJob,
     insightCandidate,
     insightMatchResult,
+    insightSection,
     candidateToDelete,
     isDeleting,
     setSelectedJobId,
@@ -365,6 +399,7 @@ export function useMatching(initialJobId?: string, initialCandidateIds?: string[
     handleRunMatching,
     handleCancelJob,
     handleRetryFailedItems,
+    handleResumeCancelledItems,
     dismissActiveJob,
     handleOpenInsight,
     handleCloseInsight,

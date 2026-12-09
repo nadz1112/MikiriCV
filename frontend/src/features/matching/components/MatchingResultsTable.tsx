@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   CheckCircle2,
   ChevronRight,
@@ -14,7 +14,7 @@ interface MatchingResultsTableProps {
   jobTitle?: string;
   results: MatchResult[];
   isLoading: boolean;
-  onOpenInsight: (result: MatchResult) => void;
+  onOpenInsight: (result: MatchResult, section?: 'overview' | 'score' | 'skills') => void;
 }
 
 export const MatchingResultsTable: React.FC<MatchingResultsTableProps> = ({
@@ -24,6 +24,15 @@ export const MatchingResultsTable: React.FC<MatchingResultsTableProps> = ({
   isLoading,
   onOpenInsight,
 }) => {
+  const [expandedSkillIds, setExpandedSkillIds] = useState<Set<string>>(new Set());
+  const toggleExpandSkills = (id: string) => {
+    setExpandedSkillIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
   const renderScoreBadge = (score: number) => {
     if (score >= 80) {
       return (
@@ -125,28 +134,54 @@ export const MatchingResultsTable: React.FC<MatchingResultsTableProps> = ({
                     )}
                   </td>
 
-                  <td className="px-4 py-3.5">{renderScoreBadge(result.score)}</td>
+                  <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => onOpenInsight(result, 'score')}
+                      className="rounded-full transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-blue-400 cursor-pointer"
+                      title="Xem chi tiết điểm số & 6 nhóm tiêu chí"
+                    >
+                      {renderScoreBadge(result.score)}
+                    </button>
+                  </td>
 
-                  <td className="px-4 py-3.5">
-                    <div className="flex max-w-[260px] flex-wrap gap-1">
-                      {result.matchedSkills.slice(0, 3).map((skill) => (
-                        <span
+                  <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex max-w-[260px] flex-wrap items-center gap-1">
+                      {(expandedSkillIds.has(result.id) ? result.matchedSkills : result.matchedSkills.slice(0, 3)).map((skill) => (
+                        <button
                           key={`m-${skill}`}
-                          className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200"
+                          type="button"
+                          onClick={() => onOpenInsight(result, 'skills')}
+                          className="inline-flex items-center gap-0.5 rounded bg-emerald-50 hover:bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200 transition cursor-pointer"
+                          title="Mở phần Đối chiếu Năng lực"
                         >
                           <CheckCircle2 className="h-2.5 w-2.5" />
                           {skill}
-                        </span>
+                        </button>
                       ))}
-                      {result.missingSkills.slice(0, 2).map((skill) => (
-                        <span
+                      {(expandedSkillIds.has(result.id) ? result.missingSkills : result.missingSkills.slice(0, 2)).map((skill) => (
+                        <button
                           key={`x-${skill}`}
-                          className="inline-flex items-center gap-0.5 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 border border-rose-200"
+                          type="button"
+                          onClick={() => onOpenInsight(result, 'skills')}
+                          className="inline-flex items-center gap-0.5 rounded bg-rose-50 hover:bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 border border-rose-200 transition cursor-pointer"
+                          title="Mở phần Đối chiếu Năng lực"
                         >
                           <XCircle className="h-2.5 w-2.5" />
                           {skill}
-                        </span>
+                        </button>
                       ))}
+                      {(result.matchedSkills.length > 3 || result.missingSkills.length > 2) && (
+                        <button
+                          type="button"
+                          onClick={() => toggleExpandSkills(result.id)}
+                          className="rounded bg-slate-200/80 hover:bg-slate-300 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 transition cursor-pointer"
+                        >
+                          {expandedSkillIds.has(result.id)
+                            ? 'Thu gọn'
+                            : `+${Math.max(0, result.matchedSkills.length - 3) + Math.max(0, result.missingSkills.length - 2)}`}
+                        </button>
+                      )}
                     </div>
                   </td>
 

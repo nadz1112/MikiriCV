@@ -94,6 +94,7 @@ export class CandidateService {
     const errors: UploadError[] = [];
     const processedPaths: string[] = [];
     const savedUrls: string[] = [];
+    let overwrittenCount = 0;
     try {
       for (const file of files) {
         const ext = path.extname(path.basename(file.originalname)).toLowerCase();
@@ -124,23 +125,67 @@ export class CandidateService {
           processedPaths.splice(processedPaths.indexOf(file.path), 1);
           continue;
         }
+        const existingCandidate =
+          typeof repo.findByContentHash === 'function'
+            ? await repo.findByContentHash(user.id, contentHash)
+            : null;
         const storedUrl = await fileStorage.save(file.path, storedName);
         processedPaths.splice(processedPaths.indexOf(file.path), 1);
         savedUrls.push(storedUrl);
-        const candidate = await repo.create({
-          fullName: fields.fullName, email: fields.email, phone: fields.phone, rawText, pageCount,
-          searchText: normalizeForSearch(`${fields.fullName} ${rawText}`), skills: fields.skills,
-          yearsOfExperience: fields.yearsOfExperience, education: fields.education,
-          fileName: safeName, fileUrl: storedUrl, extractionStatus, extractionMessage, contentHash,
-          owner: { connect: { id: user.id } }, uploadedBy: { connect: { id: user.id } },
-        });
-        savedUrls.splice(savedUrls.indexOf(storedUrl), 1);
-        data.push(toCandidateUploadDto(candidate));
+
+        let candidate;
+        if (existingCandidate && typeof repo.updateOwned === 'function') {
+          candidate = await repo.updateOwned(existingCandidate.id, user.id, {
+            fullName: fields.fullName,
+            email: fields.email,
+            phone: fields.phone,
+            rawText,
+            pageCount,
+            searchText: normalizeForSearch(`${fields.fullName} ${fields.skills.join(' ')} ${rawText}`),
+            skills: fields.skills,
+            yearsOfExperience: fields.yearsOfExperience,
+            education: fields.education,
+            fileName: safeName,
+            fileUrl: storedUrl,
+            extractionStatus,
+            extractionMessage,
+            contentHash,
+            uploadedBy: { connect: { id: user.id } },
+            createdAt: new Date(),
+          });
+          savedUrls.splice(savedUrls.indexOf(storedUrl), 1);
+          if (existingCandidate.fileUrl && existingCandidate.fileUrl !== storedUrl) {
+            await fileStorage.remove(existingCandidate.fileUrl).catch(() => {
+              console.warn('CANDIDATE_OLD_FILE_DELETE_FAILED');
+            });
+          }
+          overwrittenCount++;
+        } else {
+          candidate = await repo.create({
+            fullName: fields.fullName, email: fields.email, phone: fields.phone, rawText, pageCount,
+            searchText: normalizeForSearch(`${fields.fullName} ${fields.skills.join(' ')} ${rawText}`), skills: fields.skills,
+            yearsOfExperience: fields.yearsOfExperience, education: fields.education,
+            fileName: safeName, fileUrl: storedUrl, extractionStatus, extractionMessage, contentHash,
+            owner: { connect: { id: user.id } }, uploadedBy: { connect: { id: user.id } },
+          });
+          savedUrls.splice(savedUrls.indexOf(storedUrl), 1);
+        }
+
+        if (candidate) {
+          const dto = toCandidateUploadDto(candidate);
+          const existingIdx = data.findIndex((item) => item.id === dto.id);
+          if (existingIdx >= 0) {
+            data[existingIdx] = dto;
+          } else {
+            data.push(dto);
+          }
+        }
       }
 
       const successful = data.filter((item) => item.extractionStatus === 'SUCCESS').length;
       const review = data.length - successful;
-      const body = { success: errors.length === 0, message: `Đã xử lý ${successful} thành công, ${review} cần xem lại, ${errors.length} bị từ chối trên ${files.length} file`, data, errors };
+      const overwriteNote = overwrittenCount > 0 ? ` (ghi đè ${overwrittenCount} hồ sơ trùng)` : '';
+      const body = { success: errors.length === 0, message: `Đã xử lý ${successful} thành công, ${review} cần xem lại, ${errors.length} bị từ chối trên ${files.length} file${overwriteNote}`, data, errors };
       const status = data.length ? 200 : 422;
       await repo.finishIdempotency(idempotencyKey, status, body as Prisma.InputJsonValue);
       return { status, body };
@@ -221,6 +266,34 @@ export class CandidateService {
     return { success: true, message: 'Đã xóa ứng viên thành công' };
   }
 
+  async bulkDeleteCandidates(candidateIds: string[], user: AuthUser) {
+    const ids = [...new Set(candidateIds)];
+    const ownerId = user.role === 'ADMIN' ? undefined : user.id;
+    const owned = await repo.findManyOwned(ids, ownerId);
+    if (owned.length !== ids.length) {
+      throw appError(404, 'CANDIDATE_NOT_FOUND', 'Không tìm thấy một hoặc nhiều ứng viên hợp lệ');
+    }
+
+    // Delete DB records first (cascades MatchResult & MatchingJobItem); then clean up files.
+    await repo.deleteMany(ids, ownerId);
+    await Promise.allSettled(
+      owned.map((candidate) =>
+        fileStorage.remove(candidate.fileUrl).catch(() => {
+          console.warn('CANDIDATE_FILE_DELETE_FAILED');
+        }),
+      ),
+    );
+
+    return {
+      success: true,
+      data: {
+        deletedCount: owned.length,
+        deletedIds: owned.map((c) => c.id),
+      },
+      message: `Đã xóa ${owned.length} hồ sơ ứng viên thành công`,
+    };
+  }
+
   async reextract(id: string, user: AuthUser) {
     const ownerId = user.role === 'ADMIN' ? undefined : user.id;
     const candidate = await repo.findOwned(id, ownerId);
@@ -246,7 +319,7 @@ export class CandidateService {
       phone: fields.phone,
       rawText,
       pageCount,
-      searchText: normalizeForSearch(`${fields.fullName} ${rawText}`),
+      searchText: normalizeForSearch(`${fields.fullName} ${fields.skills.join(' ')} ${rawText}`),
       skills: fields.skills,
       yearsOfExperience: fields.yearsOfExperience,
       education: fields.education,

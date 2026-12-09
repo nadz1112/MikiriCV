@@ -18,7 +18,7 @@ export const listCandidatesQuery = z.object({
   extractionStatus: z.enum(['SUCCESS', 'WARNING', 'FAILED'], { message: 'Trạng thái trích xuất không hợp lệ' }).optional(),
   jobId: z.string().uuid('Mã Job Description phải là UUID hợp lệ').optional(),
   page: z.coerce.number().int({ message: 'Số trang phải là số nguyên' }).min(1, 'Số trang tối thiểu là 1').default(1),
-  limit: z.coerce.number().int({ message: 'Số lượng phải là số nguyên' }).min(1, 'Số lượng tối thiểu là 1').max(500, 'Số lượng tối đa là 500').default(50),
+  limit: z.coerce.number().int({ message: 'Số lượng phải là số nguyên' }).min(1, 'Số lượng tối thiểu là 1').max(500, 'Số lượng tối đa là 500').default(20),
   sort: z.enum(['createdAt', 'yearsOfExperience', 'fullName'], { message: 'Kiểu sắp xếp không hợp lệ' }).default('createdAt'),
 });
 
@@ -26,7 +26,14 @@ export type ListCandidatesQuery = z.infer<typeof listCandidatesQuery>;
 
 export const candidatePaginationSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(500).default(50),
+  limit: z.coerce.number().int().min(1).max(500).default(20),
+});
+
+export const bulkDeleteCandidatesSchema = z.object({
+  candidateIds: z
+    .array(z.string().uuid('Mã ứng viên không hợp lệ'))
+    .min(1, 'Vui lòng chọn ít nhất một ứng viên để xóa')
+    .max(200, 'Tối đa 200 ứng viên mỗi lần xóa'),
 });
 
 export const candidateFileParamsSchema = z.object({

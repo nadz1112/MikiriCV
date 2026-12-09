@@ -17,7 +17,14 @@ const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHe
 
 router.post('/login', loginLimiter, async (req, res, next) => {
   try {
-    const data = z.object({ email: z.string().email(), password: z.string().min(1) }).parse(req.body);
+    const data = z.object({
+      email: z
+        .string()
+        .min(1, 'Vui lòng nhập email hợp lệ')
+        .refine((v) => !/\s/.test(v), 'Email không được chứa khoảng trắng')
+        .pipe(z.string().email('Vui lòng nhập email hợp lệ')),
+      password: z.string().min(1, 'Vui lòng nhập mật khẩu'),
+    }).parse(req.body);
     const result = await login(data.email, data.password);
     accessCookie(res, result.tokens);
     res.json({ success: true, data: { user: result.user } });

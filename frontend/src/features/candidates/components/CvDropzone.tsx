@@ -47,33 +47,41 @@ export const CvDropzone: React.FC<CvDropzoneProps> = ({ onUploadSuccess, plan })
   const [sending, setSending] = useState(false);
 
   const onDrop = useCallback((accepted: File[], rejections: FileRejection[]) => {
+    const sig = (f: File) => `${f.name}::${f.size}::${f.lastModified}`;
     setItems((current) => {
       const base = isFreePlan && accepted.length > 0
         ? current.filter((item) => item.state !== 'pending')
         : current;
-      const acceptedFiles = isFreePlan ? accepted.slice(0, 1) : accepted;
-      return [
-        ...base,
-        ...acceptedFiles.map((file) => ({
-          id: crypto.randomUUID(),
-          file,
-          state: 'pending' as const,
-          progress: 0,
-        })),
-        ...rejections.map(({ file, errors }) => ({
-          id: crypto.randomUUID(),
-          file,
-          state: 'rejected' as const,
-          progress: 0,
-          message: errors.some((error) => error.code === 'file-too-large')
-            ? 'Sai định dạng/Quá 10MB: Tệp vượt quá giới hạn 10 MB'
-            : errors.some((error) => error.code === 'too-many-files')
-              ? isFreePlan
-                ? 'Gói FREE chỉ tải lên từng CV đơn lẻ. Vui lòng chọn 1 tệp hoặc nâng gói PLUS để tải hàng loạt.'
-                : 'Vượt quá số lượng tệp được chọn cho một lần (tối đa 20 tệp)'
-              : `Sai định dạng: Chỉ chấp nhận tệp PDF hoặc DOCX (${extOf(file.name) || 'không rõ định dạng'})`,
-        })),
-      ];
+      const pendingSigs = new Set(base.filter((item) => item.state === 'pending').map((item) => sig(item.file)));
+      const candidateFiles = isFreePlan ? accepted.slice(0, 1) : accepted;
+      const uniqueAccepted: File[] = [];
+      for (const file of candidateFiles) {
+        const key = sig(file);
+        if (!pendingSigs.has(key)) {
+          pendingSigs.add(key);
+          uniqueAccepted.push(file);
+        }
+      }
+      const newAccepted = uniqueAccepted.map((file) => ({
+        id: crypto.randomUUID(),
+        file,
+        state: 'pending' as const,
+        progress: 0,
+      }));
+      const newRejections = rejections.map(({ file, errors }) => ({
+        id: crypto.randomUUID(),
+        file,
+        state: 'rejected' as const,
+        progress: 0,
+        message: errors.some((error) => error.code === 'file-too-large')
+          ? 'Sai định dạng/Quá 10MB: Tệp vượt quá giới hạn 10 MB'
+          : errors.some((error) => error.code === 'too-many-files')
+            ? isFreePlan
+              ? 'Gói FREE chỉ tải lên từng CV đơn lẻ. Vui lòng chọn 1 tệp hoặc nâng gói PLUS để tải hàng loạt.'
+              : 'Vượt quá số lượng tệp được chọn cho một lần (tối đa 20 tệp)'
+            : `Sai định dạng: Chỉ chấp nhận tệp PDF hoặc DOCX (${extOf(file.name) || 'không rõ định dạng'})`,
+      }));
+      return [...newAccepted, ...newRejections, ...base];
     });
   }, [isFreePlan]);
 
@@ -147,7 +155,8 @@ export const CvDropzone: React.FC<CvDropzoneProps> = ({ onUploadSuccess, plan })
       });
 
       toast.success(
-        `Đã xử lý ${successes}/${files.length} hồ sơ thành công, ${failed} thất bại, ${review} cần xem lại`,
+        response.message ||
+          `Đã xử lý ${successes}/${files.length} hồ sơ thành công, ${failed} thất bại, ${review} cần xem lại`,
       );
       setBatch(null);
       onUploadSuccess?.();

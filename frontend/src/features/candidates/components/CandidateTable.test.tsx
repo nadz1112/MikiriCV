@@ -137,3 +137,19 @@ it('shows reextract button only to HR for failed/warning candidates and calls re
   expect(reextract).toHaveBeenCalledWith('cv');
   expect(refresh).toHaveBeenCalledOnce();
 });
+
+it('expands hidden skills when clicking +N button and defaults pagination to 20', async () => {
+  expect(useCandidateFeatureStore.getInitialState().filter.limit).toBe(20);
+  auth.user.role = 'ENTERPRISE';
+  const user = userEvent.setup();
+  show({
+    ...candidate,
+    skills: ['Java', 'Spring Boot', 'MySQL', 'Redis', 'Docker', 'Kafka'],
+  });
+  expect(screen.queryByText('Docker')).toBeNull();
+  await user.click(screen.getByRole('button', { name: '+2' }));
+  expect(screen.getByText('Docker')).toBeTruthy();
+  expect(screen.getByText('Kafka')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Thu gọn' }));
+  expect(screen.queryByText('Docker')).toBeNull();
+});

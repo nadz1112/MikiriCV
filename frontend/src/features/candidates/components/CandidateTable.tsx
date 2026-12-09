@@ -31,21 +31,31 @@ export const CandidateTable: React.FC<CandidateTableProps> = ({
 }) => {
   const isAdmin = useAuthStore((state) => state.user?.role === 'ADMIN');
   const subscription = useSubscriptionStore((state) => state.subscription);
-  const isFreePlan = !isAdmin && subscription?.maxCvPerCall === 1;
   const {
     selectedCandidateIds,
     toggleSelect,
-    selectSingle,
     toggleSelectAll,
+    removeCandidateId,
     filter,
     setSort,
+    setLimit,
     resetFilter,
   } = useCandidateFeatureStore();
+  void subscription;
   const showMatchScore = !isAdmin && Boolean(filter.jobId);
 
   const [candidateToDelete, setCandidateToDelete] = useState<Candidate | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [reextractingId, setReextractingId] = useState<string | null>(null);
+  const [expandedSkillIds, setExpandedSkillIds] = useState<Set<string>>(new Set());
+  const toggleExpandSkills = (id: string) => {
+    setExpandedSkillIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
   const [detailCandidate, setDetailCandidate] = useState<Candidate | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
@@ -89,6 +99,7 @@ export const CandidateTable: React.FC<CandidateTableProps> = ({
     setIsDeleting(true);
     try {
       await candidateApi.delete(candidateToDelete.id);
+      removeCandidateId(candidateToDelete.id);
       if (detailCandidate?.id === candidateToDelete.id) closeDetail();
       toast.success(`Đã xóa hồ sơ ứng viên ${candidateToDelete.fullName}`);
       setCandidateToDelete(null);
@@ -104,9 +115,7 @@ export const CandidateTable: React.FC<CandidateTableProps> = ({
 
   const headerCheckboxRef = useRef<HTMLInputElement>(null);
 
-  const selectableVisibleIds = candidates
-    .filter((c) => c.extractionStatus !== 'FAILED')
-    .map((c) => c.id);
+  const selectableVisibleIds = candidates.map((c) => c.id);
   const selectedVisibleCount = selectableVisibleIds.filter((id) =>
     selectedCandidateIds.includes(id),
   ).length;
@@ -243,19 +252,15 @@ export const CandidateTable: React.FC<CandidateTableProps> = ({
             <thead className="bg-slate-50 text-[11px] uppercase font-semibold text-slate-500 tracking-wider border-b border-slate-200">
               <tr>
                 {!isAdmin && <th className="w-10 px-4 py-3">
-                  {isFreePlan ? (
-                    <span className="text-[10px] font-semibold text-slate-400">1 CV</span>
-                  ) : (
-                    <input
-                      type="checkbox"
-                      ref={headerCheckboxRef}
-                      checked={isAllVisibleSelected}
-                      disabled={selectableVisibleIds.length === 0}
-                      onChange={() => toggleSelectAll(selectableVisibleIds)}
-                      className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                      title="Chọn tất cả hồ sơ hợp lệ đang hiển thị"
-                    />
-                  )}
+                  <input
+                    type="checkbox"
+                    ref={headerCheckboxRef}
+                    checked={isAllVisibleSelected}
+                    disabled={selectableVisibleIds.length === 0}
+                    onChange={() => toggleSelectAll(selectableVisibleIds)}
+                    className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                    title="Chọn tất cả hồ sơ đang hiển thị"
+                  />
                 </th>}
                 <th className="px-4 py-3">Họ tên</th>
                 {isAdmin && <th className="px-4 py-3">Người tải lên</th>}
@@ -282,14 +287,13 @@ export const CandidateTable: React.FC<CandidateTableProps> = ({
                       <input
                         type="checkbox"
                         checked={isSelected}
-                        disabled={candidate.extractionStatus === 'FAILED'}
-                        onChange={() => (isFreePlan ? selectSingle(candidate.id) : toggleSelect(candidate.id))}
+                        onChange={() => toggleSelect(candidate.id)}
                         title={
                           candidate.extractionStatus === 'FAILED'
-                            ? 'Hồ sơ lỗi trích xuất không thể đưa vào AI Matching'
+                            ? 'Chọn hồ sơ lỗi để xóa hàng loạt'
                             : 'Chọn ứng viên để chạy AI Matching'
                         }
-                        className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                        className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                       />
                     </td>}
                     <td className="px-4 py-3">
@@ -307,8 +311,8 @@ export const CandidateTable: React.FC<CandidateTableProps> = ({
                       {candidate.yearsOfExperience} năm
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex max-w-[280px] flex-wrap gap-1">
-                        {candidate.skills.slice(0, 4).map((skill) => (
+                      <div className="flex max-w-[280px] flex-wrap items-center gap-1">
+                        {(expandedSkillIds.has(candidate.id) ? candidate.skills : candidate.skills.slice(0, 4)).map((skill) => (
                           <span
                             key={skill}
                             className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
@@ -317,12 +321,14 @@ export const CandidateTable: React.FC<CandidateTableProps> = ({
                           </span>
                         ))}
                         {candidate.skills.length > 4 && (
-                          <span
-                            className="rounded bg-slate-200/60 px-1.5 py-0.5 text-[10px] text-slate-500 cursor-default"
-                            title={candidate.skills.slice(4).join(', ')}
+                          <button
+                            type="button"
+                            onClick={() => toggleExpandSkills(candidate.id)}
+                            className="rounded bg-slate-200/80 hover:bg-slate-300 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 transition cursor-pointer"
+                            title={expandedSkillIds.has(candidate.id) ? 'Thu gọn kỹ năng' : candidate.skills.slice(4).join(', ')}
                           >
-                            +{candidate.skills.length - 4}
-                          </span>
+                            {expandedSkillIds.has(candidate.id) ? 'Thu gọn' : `+${candidate.skills.length - 4}`}
+                          </button>
                         )}
                       </div>
                     </td>
@@ -374,9 +380,24 @@ export const CandidateTable: React.FC<CandidateTableProps> = ({
       {/* Pagination Footer */}
       {total > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-xs text-slate-500 bg-slate-50/30">
-          <span>
-            Hiển thị trang <strong className="text-slate-700">{page}</strong> / {totalPages} (Tổng số {total} ứng viên)
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span>
+              Hiển thị trang <strong className="text-slate-700">{page}</strong> / {totalPages} (Tổng số {total} ứng viên)
+            </span>
+            <label className="inline-flex items-center gap-1.5">
+              <span>Mỗi trang:</span>
+              <select
+                aria-label="Số ứng viên mỗi trang"
+                value={limit}
+                onChange={(e) => setLimit(Number(e.target.value))}
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-blue-500 focus:outline-none"
+              >
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+                <option value={50}>50</option>
+              </select>
+            </label>
+          </div>
 
           <div className="flex items-center gap-2">
             <button

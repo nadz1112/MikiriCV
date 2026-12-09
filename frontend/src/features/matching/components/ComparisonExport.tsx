@@ -10,11 +10,24 @@ export function ComparisonExport({ jobId, candidateIds, plus }: { jobId: string;
     if (printWindow) printWindow.opener = null;
     setBusy(true); setError('');
     try {
-      const response = await api.post('/matching/export', { jobId, candidateIds, format }, { responseType: 'blob' });
-      const url = URL.createObjectURL(new Blob([response.data], { type: format === 'excel' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/html;charset=utf-8' }));
-      if (printWindow) printWindow.location.replace(url);
-      else { const link = document.createElement('a'); link.href = url; link.download = 'so-sanh-ung-vien.xlsx'; link.click(); }
-      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      if (format === 'print' && printWindow) {
+        const response = await api.post<string>('/matching/export', { jobId, candidateIds, format }, { responseType: 'text' });
+        printWindow.document.open();
+        printWindow.document.write(response.data);
+        printWindow.document.close();
+        window.setTimeout(() => {
+          printWindow.focus();
+          printWindow.print();
+        }, 250);
+      } else {
+        const response = await api.post('/matching/export', { jobId, candidateIds, format }, { responseType: 'blob' });
+        const url = URL.createObjectURL(new Blob([response.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'so-sanh-ung-vien.xlsx';
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
     } catch { printWindow?.close(); setError('Không thể xuất báo cáo. Vui lòng kiểm tra quyền gói PLUS và thử lại.'); }
     finally { setBusy(false); }
   };

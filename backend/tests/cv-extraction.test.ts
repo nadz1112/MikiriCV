@@ -4,6 +4,7 @@ import path from 'path';
 import { expect, it, vi } from 'vitest';
 import { PdfTextExtractor } from '../src/modules/candidates/text-extractor.js';
 import { toWhere } from '../src/modules/candidates/candidate.repository.js';
+import { FieldParser } from '../src/modules/candidates/field-parser.js';
 import { skillNormalizer } from '../src/modules/skills/skill-dictionary.js';
 
 function pdfWithInvalidHex() {
@@ -46,6 +47,54 @@ it('extracts recoverable PDF text without repeating hex warnings, but rejects un
 
 it('searches free text skills internally while retaining tenant and all-skills constraints', () => {
   expect(toWhere({ ownerId: 'owner', skills: ['reactjs', 'Team leadership'], skillMode: 'all' }, skillNormalizer)).toEqual({
-    AND: [{ ownerId: 'owner' }, { AND: [{ skills: { has: 'React' } }, { searchText: { contains: 'team leadership' } }] }],
+    AND: [
+      { ownerId: 'owner' },
+      {
+        AND: [
+          { skills: { has: 'React' } },
+          { OR: [{ skills: { has: 'Team leadership' } }, { searchText: { contains: 'team leadership' } }] },
+        ],
+      },
+    ],
   });
+});
+
+it('extracts multi-industry skills dynamically while rejecting noise, PII, and 1-char false positives', () => {
+  const parser = new FieldParser();
+  const cvText = `
+    Nguyễn Thị Minh
+    minh.nguyen@example.com | 0901234567
+    MỤC TIÊU & GIỚI THIỆU
+    Đảm nhận vị trí C&B / Kế toán tổng hợp tại phòng R&D.
+    KỸ NĂNG CHUYÊN MÔN
+    - Phần mềm: MISA AMIS, Microsoft Word (Cơ
+    bản), Excel nâng cao
+    - Nghiệp vụ: Kê khai thuế GTGT, Quản lý thời
+    gian, Đọc sơ đồ điện, Nguyễn Thị Minh, minh.nguyen@example.com, 2020 – 2024
+    CHỨNG CHỈ
+    Đại học Kinh tế Đà Nẵng
+    Bằng Cử nhân Kế toán
+  `;
+
+  const parsed = parser.parse(cvText, 'Nguyen Thi Minh.pdf');
+  expect(parsed.skills).toEqual(
+    expect.arrayContaining([
+      'C&B',
+      'Kế toán tổng hợp',
+      'MISA',
+      'Microsoft Word',
+      'Microsoft Excel',
+      'Kê khai thuế GTGT',
+      'Quản lý thời gian',
+      'Đọc sơ đồ điện',
+    ]),
+  );
+  expect(parsed.skills).not.toContain('C');
+  expect(parsed.skills).not.toContain('R');
+  expect(parsed.skills).not.toContain('CHỨNG CHỈ');
+  expect(parsed.skills).not.toContain('Đại học Kinh tế Đà Nẵng');
+  expect(parsed.skills).not.toContain('Bằng Cử nhân Kế toán');
+  expect(parsed.skills).not.toContain('2020 – 2024');
+  expect(parsed.skills).not.toContain('Nguyễn Thị Minh');
+  expect(parsed.skills).not.toContain('minh.nguyen@example.com');
 });
