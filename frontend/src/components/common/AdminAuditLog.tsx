@@ -4,6 +4,7 @@ import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
 import { formatCurrency, formatNumber } from '../../shared/utils/format';
 import { CompanyPicker } from './CompanyPicker';
 import { Pagination } from './Pagination';
+import { useIsMobileViewport } from '../../shared/hooks/useIsMobileViewport';
 
 const actions = { COMPANY_PLAN: 'Gán / gia hạn gói', PLAN_CONFIG: 'Cấu hình gói', PRICE_VERSION: 'Đơn giá AI', TOKEN_ADJUST: 'Điều chỉnh token' };
 const labels: Record<string, string> = { model: 'Model', plan: 'Gói', billingCycle: 'Thanh toán', startsAt: 'Bắt đầu', endsAt: 'Kết thúc', monthlyPriceVnd: 'Giá tháng', tokenLimit: 'Token mỗi tài khoản', cycleDays: 'Chu kỳ', maxCvPerCall: 'CV mỗi lần', maxOutputTokens: 'Token trả lời mỗi CV', inputUsd: 'Giá vào', outputUsd: 'Giá ra', adjustment: 'Tổng điều chỉnh đã ghi nhận' };
@@ -28,6 +29,7 @@ export function auditChanges(entry: AdminAuditEntry) {
 }
 
 export function AdminAuditLog({ refresh, scope = 'all', companyId }: { refresh: number; scope?: 'all' | 'system' | 'company'; companyId?: string }) {
+  const isMobile = useIsMobileViewport();
   const [filters, setFilters] = useState({ companyId: '', action: '', from: '', to: '', actor: '' });
   const [companyName, setCompanyName] = useState('');
   const actor = useDebouncedValue(filters.actor);
@@ -58,11 +60,31 @@ export function AdminAuditLog({ refresh, scope = 'all', companyId }: { refresh: 
       <label className="text-sm font-medium">Người thực hiện<input aria-label="Người thực hiện" placeholder="Tìm theo tên người thực hiện" value={filters.actor} onChange={(event) => change('actor', event.target.value)} className={field} /></label>
       <label className="text-sm font-medium">Từ ngày<input aria-label="Từ ngày nhật ký" type="date" value={filters.from} max={filters.to || undefined} onChange={(event) => change('from', event.target.value)} className={field} /></label>
       <label className="text-sm font-medium">Đến ngày<input aria-label="Đến ngày nhật ký" type="date" value={filters.to} min={filters.from || undefined} onChange={(event) => change('to', event.target.value)} className={field} /></label>
-      <button type="button" onClick={() => { setFilters({ companyId: '', action: '', from: '', to: '', actor: '' }); setCompanyName(''); setPage(1); }} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Xóa lọc</button>
+      <button type="button" onClick={() => { setFilters({ companyId: '', action: '', from: '', to: '', actor: '' }); setCompanyName(''); setPage(1); }} className="min-h-[40px] rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Xóa lọc</button>
     </div>
     <p className="text-xs text-slate-500">Mới nhất trước · Giờ Việt Nam · {formatNumber(total)} thay đổi · 20 dòng mỗi trang. Giá trị trước chưa được lưu được ghi “Chưa ghi nhận”.</p>
     <div className="min-h-5 text-sm">{loading && <p role="status" className="text-slate-500">Đang tải nhật ký…</p>}{invalidDates && <p role="alert" className="text-red-700">Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.</p>}{error && <p role="alert" className="text-red-700">{error} <button onClick={() => setRetry((current) => current + 1)} className="underline">Thử lại</button></p>}</div>
-    <div className="overflow-x-auto"><table aria-label="Bảng nhật ký thay đổi" aria-busy={loading} className="w-full min-w-[1100px] text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr>{['Thời gian (VN)', 'Công ty', 'Loại thay đổi', 'Nội dung trước → sau', 'Lý do', 'Người thực hiện'].map((heading) => <th key={heading} className="px-3 py-3">{heading}</th>)}</tr></thead><tbody>{entries.map((entry) => <tr key={entry.id} className="border-t border-slate-100 align-top"><td className="whitespace-nowrap px-3 py-3"><time dateTime={entry.createdAt}>{date(entry.createdAt)}</time></td><td className="px-3 py-3 font-medium">{entry.companyName || (entry.companyId ? 'Doanh nghiệp đã xóa' : 'Toàn hệ thống')}</td><td className="px-3 py-3 font-medium">{actions[entry.action as keyof typeof actions] ?? 'Thay đổi khác'}{['FREE', 'PLUS'].includes(entry.targetId) ? ` · ${entry.targetId}` : ''}</td><td className="max-w-md px-3 py-3 leading-6">{auditChanges(entry).join('; ') || 'Không có chi tiết thay đổi được lưu.'}</td><td className="max-w-xs break-words px-3 py-3 text-slate-600">{entry.actorId === 'SYSTEM_MIGRATION' ? 'Thiết lập dữ liệu hệ thống' : entry.reason}</td><td className="px-3 py-3">{entry.actorName || (entry.actorId === 'SYSTEM_MIGRATION' ? 'Hệ thống' : 'Quản trị viên')}</td></tr>)}{!loading && !error && !invalidDates && entries.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-slate-500">Chưa có thay đổi phù hợp.</td></tr>}</tbody></table></div>
+    {isMobile ? (
+      <div className="space-y-3" aria-label="Bảng nhật ký thay đổi" aria-busy={loading}>
+        {entries.map((entry) => (
+          <article key={entry.id} className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-slate-900">{actions[entry.action as keyof typeof actions] ?? 'Thay đổi khác'}{['FREE', 'PLUS'].includes(entry.targetId) ? ` · ${entry.targetId}` : ''}</span>
+              <time dateTime={entry.createdAt} className="text-xs text-slate-500">{date(entry.createdAt)}</time>
+            </div>
+            <p className="text-xs font-medium text-blue-700">{entry.companyName || (entry.companyId ? 'Doanh nghiệp đã xóa' : 'Toàn hệ thống')}</p>
+            <p className="text-xs leading-5 text-slate-700">{auditChanges(entry).join('; ') || 'Không có chi tiết thay đổi được lưu.'}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2 text-xs text-slate-500">
+              <span className="break-words">{entry.actorId === 'SYSTEM_MIGRATION' ? 'Thiết lập dữ liệu hệ thống' : entry.reason}</span>
+              <span className="font-medium text-slate-700">{entry.actorName || (entry.actorId === 'SYSTEM_MIGRATION' ? 'Hệ thống' : 'Quản trị viên')}</span>
+            </div>
+          </article>
+        ))}
+        {!loading && !error && !invalidDates && entries.length === 0 && <p className="p-6 text-center text-sm text-slate-500">Chưa có thay đổi phù hợp.</p>}
+      </div>
+    ) : (
+      <div className="overflow-x-auto"><table aria-label="Bảng nhật ký thay đổi" aria-busy={loading} className="w-full min-w-[1100px] text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr>{['Thời gian (VN)', 'Công ty', 'Loại thay đổi', 'Nội dung trước → sau', 'Lý do', 'Người thực hiện'].map((heading) => <th key={heading} className="px-3 py-3">{heading}</th>)}</tr></thead><tbody>{entries.map((entry) => <tr key={entry.id} className="border-t border-slate-100 align-top"><td className="whitespace-nowrap px-3 py-3"><time dateTime={entry.createdAt}>{date(entry.createdAt)}</time></td><td className="px-3 py-3 font-medium">{entry.companyName || (entry.companyId ? 'Doanh nghiệp đã xóa' : 'Toàn hệ thống')}</td><td className="px-3 py-3 font-medium">{actions[entry.action as keyof typeof actions] ?? 'Thay đổi khác'}{['FREE', 'PLUS'].includes(entry.targetId) ? ` · ${entry.targetId}` : ''}</td><td className="max-w-md px-3 py-3 leading-6">{auditChanges(entry).join('; ') || 'Không có chi tiết thay đổi được lưu.'}</td><td className="max-w-xs break-words px-3 py-3 text-slate-600">{entry.actorId === 'SYSTEM_MIGRATION' ? 'Thiết lập dữ liệu hệ thống' : entry.reason}</td><td className="px-3 py-3">{entry.actorName || (entry.actorId === 'SYSTEM_MIGRATION' ? 'Hệ thống' : 'Quản trị viên')}</td></tr>)}{!loading && !error && !invalidDates && entries.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-slate-500">Chưa có thay đổi phù hợp.</td></tr>}</tbody></table></div>
+    )}
     <Pagination page={page} pageSize={20} total={total} onChange={setPage} label="Phân trang lịch sử thay đổi" allowPageInput />
   </section>;
 }

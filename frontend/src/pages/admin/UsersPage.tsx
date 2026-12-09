@@ -10,6 +10,8 @@ import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { z } from 'zod';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAutoRefresh } from '../../shared/hooks/useAutoRefresh';
+import { useIsMobileViewport } from '../../shared/hooks/useIsMobileViewport';
+import { useNetworkStore } from '../../shared/offline/networkStore';
 
 const createEnterpriseSchema = z.object({
   email: z.string().trim().email('Vui lòng nhập email hợp lệ'),
@@ -25,6 +27,8 @@ type CreateFieldErrors = Partial<Record<keyof CreateEnterpriseForm, string>>;
 interface Enterprise { companyPlan?: 'FREE' | 'PLUS' | null; subscriptionEndsAt?: string | null; id: string; email: string; fullName: string; companyName: string | null; isActive: boolean; lastLoginAt: string | null; jobCount: number; candidateCount: number }
 const generatePassword = () => { const bytes = crypto.getRandomValues(new Uint8Array(12)); const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; return `A${Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join('')}7`; };
 export function UsersPage() {
+  const isMobile = useIsMobileViewport();
+  const isOnline = useNetworkStore((state) => state.isOnline);
   const [planFilter, setPlanFilter] = useState('');
   const [users, setUsers] = useState<Enterprise[]>([]); const [search, setSearch] = useState(''); const [active, setActive] = useState(''); const [page, setPage] = useState(1); const [total, setTotal] = useState(0); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const [showCreate, setShowCreate] = useState(false); const [tempPassword, setTempPassword] = useState(''); const [form, setForm] = useState({ email: '', fullName: '', companyName: '', password: '' });
@@ -144,15 +148,48 @@ export function UsersPage() {
     catch { setError('Không thể xóa tài khoản.'); }
     finally { setIsDeleting(false); }
   };
-  return <div className="space-y-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">Quản lý tài khoản doanh nghiệp</h1><p className="mt-1 text-sm text-slate-500">Tạo và quản lý quyền truy cập của các doanh nghiệp.</p></div><button onClick={() => setShowCreate(true)} className="rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white">Tạo tài khoản</button></div>
+  return <div className="space-y-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">Quản lý tài khoản doanh nghiệp</h1><p className="mt-1 text-sm text-slate-500">Tạo và quản lý quyền truy cập của các doanh nghiệp.</p></div><button disabled={!isOnline} onClick={() => setShowCreate(true)} className="min-h-[40px] rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white disabled:opacity-50">Tạo tài khoản</button></div>
+    {!isOnline && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Đang ở chế độ ngoại tuyến — cần kết nối mạng để tạo, sửa, khóa hoặc xóa tài khoản.</p>}
     {tempPassword && <div role="status" className="flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm"><span>Mật khẩu tạm (chỉ hiển thị lần này): <strong>{tempPassword}</strong></span><button onClick={() => void navigator.clipboard.writeText(tempPassword)} className="font-semibold text-blue-700">Sao chép</button><button onClick={() => setTempPassword('')} aria-label="Đóng">×</button></div>}
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     <div role="group" aria-label="Bộ lọc tài khoản" className="flex flex-wrap items-center gap-3">
-      <input value={search} onChange={(event) => { setPage(1); setSearch(event.target.value); }} placeholder="Tìm tên, email hoặc công ty" className="min-w-64 rounded-lg border border-slate-300 px-3 py-2" />
+      <input value={search} onChange={(event) => { setPage(1); setSearch(event.target.value); }} placeholder="Tìm tên, email hoặc công ty" className="w-full sm:w-auto sm:min-w-64 rounded-lg border border-slate-300 px-3 py-2" />
       <select aria-label="Lọc trạng thái" value={active} onChange={(event) => { setActive(event.target.value); setPage(1); }} className="rounded-lg border border-slate-300 bg-white px-3 py-2"><option value="">Tất cả trạng thái</option><option value="true">Hoạt động</option><option value="false">Đã khóa</option></select>
       <label className="flex items-center gap-2 text-sm">Gói<select aria-label="Lọc theo gói" value={planFilter} onChange={(event) => { setPlanFilter(event.target.value); setPage(1); }} className="rounded-lg border border-slate-300 bg-white px-3 py-2"><option value="">Tất cả</option><option value="FREE">FREE</option><option value="PLUS">PLUS</option></select></label>
     </div>
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr>{['STT', 'Công ty', 'Họ tên', 'Email', 'Trạng thái', 'Gói', 'Hạn gói', 'Đăng nhập cuối', 'JD', 'CV', 'Thao tác'].map((heading) => <th key={heading} className="px-4 py-3 font-semibold">{heading}</th>)}</tr></thead><tbody>{loading ? <tr><td colSpan={11} className="p-8 text-center text-slate-500">Đang tải…</td></tr> : users.length === 0 ? <tr><td colSpan={11} className="p-8 text-center text-slate-500">Chưa có tài khoản doanh nghiệp.</td></tr> : users.map((u, index) => <tr key={u.id} className="border-t border-slate-100"><td className="px-4 py-3">{formatNumber((page - 1) * 10 + index + 1)}</td><td className="px-4 py-3">{u.companyName}</td><td className="px-4 py-3">{u.fullName}</td><td className="px-4 py-3">{u.email}</td><td className="px-4 py-3">{u.isActive ? 'Hoạt động' : 'Đã khóa'}</td><td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${u.companyPlan === 'PLUS' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-700'}`}>{u.companyPlan ?? 'Chưa gán'}</span></td><td className="px-4 py-3">{u.subscriptionEndsAt ? new Date(u.subscriptionEndsAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : u.companyPlan ? 'Không giới hạn' : '—'}</td><td className="px-4 py-3">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('vi-VN') : '—'}</td><td className="px-4 py-3">{formatNumber(u.jobCount)}</td><td className="px-4 py-3">{formatNumber(u.candidateCount)}</td><td className="px-4 py-3"><AccountActions busy={pendingUser === u.id} name={u.fullName} active={u.isActive} onEdit={() => edit(u)} onToggle={() => void toggle(u)} onReset={() => reset(u)} onDelete={() => void remove(u)} /></td></tr>)}</tbody></table></div>
+    {isMobile ? (
+      <div className="space-y-3">
+        {loading ? (
+          <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Đang tải…</div>
+        ) : users.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Chưa có tài khoản doanh nghiệp.</div>
+        ) : users.map((u, index) => (
+          <article key={u.id} className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs text-slate-400">#{formatNumber((page - 1) * 10 + index + 1)} · {u.companyName || 'Chưa có công ty'}</p>
+                <h2 className="truncate font-semibold text-slate-900">{u.fullName}</h2>
+                <p className="truncate text-xs text-slate-500">{u.email}</p>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${u.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>{u.isActive ? 'Hoạt động' : 'Đã khóa'}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${u.companyPlan === 'PLUS' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-700'}`}>{u.companyPlan ?? 'Chưa gán'}</span>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 text-xs text-slate-600">
+              <span>JD: <strong>{formatNumber(u.jobCount)}</strong> · CV: <strong>{formatNumber(u.candidateCount)}</strong></span>
+              <span>Hạn gói: <strong>{u.subscriptionEndsAt ? new Date(u.subscriptionEndsAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : u.companyPlan ? 'Không giới hạn' : '—'}</strong></span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+              <span className="text-xs text-slate-400">Đăng nhập: {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('vi-VN') : '—'}</span>
+              <AccountActions busy={pendingUser === u.id} name={u.fullName} active={u.isActive} onEdit={() => edit(u)} onToggle={() => void toggle(u)} onReset={() => reset(u)} onDelete={() => void remove(u)} />
+            </div>
+          </article>
+        ))}
+      </div>
+    ) : (
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr>{['STT', 'Công ty', 'Họ tên', 'Email', 'Trạng thái', 'Gói', 'Hạn gói', 'Đăng nhập cuối', 'JD', 'CV', 'Thao tác'].map((heading) => <th key={heading} className="px-4 py-3 font-semibold">{heading}</th>)}</tr></thead><tbody>{loading ? <tr><td colSpan={11} className="p-8 text-center text-slate-500">Đang tải…</td></tr> : users.length === 0 ? <tr><td colSpan={11} className="p-8 text-center text-slate-500">Chưa có tài khoản doanh nghiệp.</td></tr> : users.map((u, index) => <tr key={u.id} className="border-t border-slate-100"><td className="px-4 py-3">{formatNumber((page - 1) * 10 + index + 1)}</td><td className="px-4 py-3">{u.companyName}</td><td className="px-4 py-3">{u.fullName}</td><td className="px-4 py-3">{u.email}</td><td className="px-4 py-3">{u.isActive ? 'Hoạt động' : 'Đã khóa'}</td><td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${u.companyPlan === 'PLUS' ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-700'}`}>{u.companyPlan ?? 'Chưa gán'}</span></td><td className="px-4 py-3">{u.subscriptionEndsAt ? new Date(u.subscriptionEndsAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : u.companyPlan ? 'Không giới hạn' : '—'}</td><td className="px-4 py-3">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('vi-VN') : '—'}</td><td className="px-4 py-3">{formatNumber(u.jobCount)}</td><td className="px-4 py-3">{formatNumber(u.candidateCount)}</td><td className="px-4 py-3"><AccountActions busy={pendingUser === u.id} name={u.fullName} active={u.isActive} onEdit={() => edit(u)} onToggle={() => void toggle(u)} onReset={() => reset(u)} onDelete={() => void remove(u)} /></td></tr>)}</tbody></table></div>
+    )}
     <Pagination page={page} total={total} onChange={setPage} label="Phân trang tài khoản" allowPageInput />
     {showCreate && <ModalPortal><div className="fixed inset-0 z-[70] grid place-items-center overflow-y-auto bg-slate-950/40 p-4">
       <form noValidate onSubmit={create} role="dialog" aria-modal="true" aria-labelledby="create-enterprise-title" className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-6 shadow-xl">
