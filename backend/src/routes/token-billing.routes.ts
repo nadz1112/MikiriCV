@@ -8,6 +8,7 @@ import { releaseTokens, settleTokens } from '../services/token-billing.service.j
 import { auditedChange, billingHistory, companyTokenSummary } from '../services/billing-management.service.js';
 import { getAiBillingInfo } from '../services/ai-pricing.service.js';
 import { env } from '../config/env.js';
+import { billingAuditQuery, listBillingAudit } from '../services/admin-billing-audit.service.js';
 
 const router = Router();
 router.use(requireRole('ADMIN'));
@@ -17,9 +18,7 @@ router.get('/ai-billing', async (_req, res, next) => {
 });
 router.get('/billing-audit', async (req, res, next) => {
   try {
-    const page = z.coerce.number().int().min(1).max(100000).default(1).parse(req.query.page);
-    const [data, total] = await Promise.all([prisma.billingAudit.findMany({ orderBy: { createdAt: 'desc' }, skip: (page - 1) * 10, take: 10 }), prisma.billingAudit.count()]);
-    res.json({ success: true, data, total, page });
+    res.json({ success: true, ...await listBillingAudit(billingAuditQuery.parse(req.query)) });
   } catch (error) { next(error); }
 });
 router.get('/plans', async (_req, res, next) => {

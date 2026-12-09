@@ -68,6 +68,97 @@ describe.skipIf(process.env.RUN_BILLING_INTEGRATION !== '1')('token billing with
   const headers = (id: string, role: 'ADMIN' | 'ENTERPRISE' = 'ENTERPRISE') => ({ 'Content-Type': 'application/json', 'X-Requested-With': 'CVMikiri', Cookie: `accessToken=${tokens({ id, role, tokenVersion: 0 }).access}` });
   const request = (id: string, path: string, method = 'GET', body?: unknown, role: 'ADMIN' | 'ENTERPRISE' = 'ENTERPRISE', key?: string) => fetch(`${base}${path}`, { method, headers: { ...headers(id, role), ...(key ? { 'Idempotency-Key': key } : {}) }, body: body ? JSON.stringify(body) : undefined });
 
+  it('N2 preserves a small directory and rejects non-admin company discovery', async () => {
+    const response = await request(admin, '/users/companies', 'GET', undefined, 'ADMIN');
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.totalCompanies).toBeLessThanOrEqual(50);
+    expect(result.data).toHaveLength(result.totalCompanies);
+    expect(result.compact).toBe(false);
+    const dashboard = await (await request(admin, '/admin/dashboard', 'GET', undefined, 'ADMIN')).json();
+    expect(dashboard.data.topTokenEnterprises).toHaveLength(result.totalCompanies);
+    expect((await request(a, '/users/companies')).status).toBe(403);
+  });
+
+  it('ranks five companies even when only one has AI usage and the directory page contains one company', async () => {
+    const prefix = randomUUID();
+    await db.company.createMany({ data: Array.from({ length: 6 }, (_, index) => ({ name: `000 Ranking ${index}`, key: `${prefix}-${index}`, plan: 'PLUS', subscriptionStartedAt: new Date('2000-01-01T00:00:00Z') })) });
+    const ranked = await db.company.findUniqueOrThrow({ where: { key: `${prefix}-0` } });
+    const date = new Date('2099-01-01T00:00:00Z');
+    await db.aiUsage.create({ data: { companyId: ranked.id, model: 'test', succeeded: true, inputTokens: 100, outputTokens: 10, thinkingTokens: 3, day: date, createdAt: date } });
+    const query = '/admin/dashboard?from=2099-01-01&to=2099-01-01&companyLimit=1&companyView=all';
+    const response = await request(admin, query, 'GET', undefined, 'ADMIN');
+    expect(response.status).toBe(200);
+    const { data } = await response.json();
+    expect(data.enterprises).toHaveLength(1);
+    expect(data.topTokenEnterprises).toHaveLength(5);
+    expect(data.topTokenEnterprises[0]).toMatchObject({ id: ranked.id, inputTokens: 100, outputTokens: 10, thinkingTokens: 3 });
+    expect(data.topTokenEnterprises.slice(1).every((row: { inputTokens: number; outputTokens: number; thinkingTokens: number }) => row.inputTokens + row.outputTokens + row.thinkingTokens === 0)).toBe(true);
+    const filtered = await (await request(admin, `${query}&companyPlan=PLUS`, 'GET', undefined, 'ADMIN')).json();
+    expect(filtered.data.topTokenEnterprises).toHaveLength(5);
+    expect(filtered.data.topTokenEnterprises.every((row: { subscription: { name: string } }) => row.subscription.name === 'PLUS')).toBe(true);
+  });
+
+  it('N2 limits a large directory to seven, searches globally and paginates without duplicates', async () => {
+    await db.company.createMany({ data: Array.from({ length: 51 }, (_, index) => ({ name: `N2 Directory ${String(index).padStart(2, '0')}`, key: `n2-${index}`, subscriptionStartedAt: new Date('2000-01-01T00:00:00Z') })) });
+    const response = await request(admin, '/users/companies?sort=recentActivity', 'GET', undefined, 'ADMIN');
+    const compact = await response.json();
+    expect(compact.totalCompanies).toBeGreaterThan(50);
+    expect(compact.data).toHaveLength(7);
+    expect(compact.compact).toBe(true);
+    const first = await (await request(admin, '/users/companies?view=all&limit=20&page=1&sort=name', 'GET', undefined, 'ADMIN')).json();
+    const second = await (await request(admin, '/users/companies?view=all&limit=20&page=2&sort=name', 'GET', undefined, 'ADMIN')).json();
+    expect(first.data).toHaveLength(20); expect(second.data).toHaveLength(20);
+    const ids = first.data.map((row: { id: string }) => row.id);
+    expect(second.data.every((row: { id: string }) => !ids.includes(row.id))).toBe(true);
+    const found = await (await request(admin, '/users/companies?search=N2%20Directory%2050', 'GET', undefined, 'ADMIN')).json();
+    expect(found.total).toBe(1); expect(found.data[0].name).toBe('N2 Directory 50');
+    expect((await request(admin, '/users/companies?limit=101', 'GET', undefined, 'ADMIN')).status).toBe(400);
+  });
+
+  it('N2 prioritizes the last AI call over login, then login over plan activity', async () => {
+    const aiTime = new Date('2026-01-01T00:00:00Z');
+    await db.user.update({ where: { id: a }, data: { lastLoginAt: new Date('2026-06-01T00:00:00Z') } });
+    await db.aiUsage.create({ data: { companyId: company, enterpriseId: a, model: 'test', succeeded: false, createdAt: aiTime, day: aiTime } });
+    const result = await (await request(admin, `/users/companies?search=${encodeURIComponent((await db.company.findUniqueOrThrow({ where: { id: company } })).name)}`, 'GET', undefined, 'ADMIN')).json();
+    expect(new Date(result.data[0].lastActivityAt).toISOString()).toBe(aiTime.toISOString());
+    await db.aiUsage.deleteMany({ where: { companyId: company } });
+    const fallback = await (await request(admin, `/users/companies?search=${encodeURIComponent((await db.company.findUniqueOrThrow({ where: { id: company } })).name)}`, 'GET', undefined, 'ADMIN')).json();
+    expect(new Date(fallback.data[0].lastActivityAt).toISOString()).toBe('2026-06-01T00:00:00.000Z');
+  });
+
+  it('N1 paginates the combined audit and applies company, action, actor and Vietnam date filters', async () => {
+    await db.user.update({ where: { id: admin }, data: { fullName: 'N1 Quản trị nhật ký' } });
+    const kinds = ['COMPANY_PLAN', 'PLAN_CONFIG', 'PRICE_VERSION'];
+    await db.billingAudit.createMany({ data: Array.from({ length: 25 }, (_, index) => ({ actorId: admin, action: kinds[index % 3], targetId: index % 3 === 0 ? company : index % 3 === 1 ? 'FREE' : 'test-model', before: { plan: 'FREE' }, after: { plan: 'PLUS' }, reason: `N1 audit ${index}`, operationKey: randomUUID(), createdAt: new Date((index < 12 ? '2026-11-30T16:00:00.' : '2026-11-30T18:00:00.') + String(index).padStart(3, '0') + 'Z') })) });
+    const foreignCompany = (await db.user.findUniqueOrThrow({ where: { id: foreign } })).companyId!;
+    await db.billingAudit.create({ data: { actorId: foreign, action: 'COMPANY_PLAN', targetId: foreignCompany, after: { plan: 'PLUS' }, reason: 'N1 another company', operationKey: randomUUID(), createdAt: new Date('2026-12-01T22:00:00Z') } });
+    const quota = await billing.getAccountQuota(a);
+    await db.tokenLedger.create({ data: { walletId: quota.walletId, actorId: admin, kind: 'ADJUST', amount: 100, reason: 'N1 historical adjustment', operationKey: randomUUID(), createdAt: new Date('2026-12-01T03:00:00Z') } });
+    const audit = async (query = '') => {
+      const response = await request(admin, `/admin/billing-audit?${query}`, 'GET', undefined, 'ADMIN');
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const first = await audit(); const second = await audit('page=2');
+    expect(first).toMatchObject({ total: 27, page: 1, limit: 20 });
+    expect(first.data).toHaveLength(20); expect(second.data).toHaveLength(7);
+    const ids = first.data.map((row: { id: string }) => row.id);
+    expect(second.data.every((row: { id: string }) => !ids.includes(row.id))).toBe(true);
+    const dates = first.data.map((row: { createdAt: string }) => new Date(row.createdAt).getTime());
+    expect(dates).toEqual([...dates].sort((x, y) => y - x));
+    expect((await audit(`companyId=${company}`)).total).toBe(10);
+    expect((await audit('action=PLAN_CONFIG')).total).toBe(8);
+    expect((await audit('action=PRICE_VERSION')).total).toBe(8);
+    expect((await audit('action=COMPANY_PLAN')).total).toBe(10);
+    const adjustment = await audit('action=TOKEN_ADJUST');
+    expect(adjustment.total).toBe(1);
+    expect(adjustment.data[0]).toMatchObject({ before: { adjustment: '0' }, after: { adjustment: '100' }, companyId: company });
+    expect((await audit(`actor=${encodeURIComponent('N1 Quản trị')}`)).total).toBe(26);
+    expect((await audit('from=2026-12-01&to=2026-12-01')).total).toBe(14);
+    expect((await request(a, '/admin/billing-audit')).status).toBe(403);
+  });
+
   it('gives each HR the full plan balance and rejects concurrent overspending for only that HR', async () => {
     const initial = await billing.getAccountQuota(a);
     expect(initial).toMatchObject({ tokenLimit: 10000, remaining: 10000, used: 0 });
