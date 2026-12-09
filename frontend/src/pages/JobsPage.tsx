@@ -1,236 +1,210 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, Calendar, Award, AlertCircle } from 'lucide-react';
-import { useJobStore } from '../store/useJobStore';
-import { jobApi } from '../services/jobApi';
+import React, { useState } from 'react';
+import { AlertCircle, Plus, Search, X } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useAuthStore } from '../features/auth/authStore';
+import { useJobs } from '../features/jobs/hooks/useJobs';
+import { useJobFeatureStore } from '../features/jobs/store/jobStore';
+import { JobCard } from '../features/jobs/components/JobCard';
+import { JobFormModal } from '../features/jobs/components/JobFormModal';
+import { JobDetailDrawer } from '../features/jobs/components/JobDetailDrawer';
+import { JobDeleteModal } from '../features/jobs/components/JobDeleteModal';
+import { JobDescription } from '../types';
 
 export const JobsPage: React.FC = () => {
-  const { jobs, isLoading, fetchJobs, deleteJob } = useJobStore();
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const user = useAuthStore((state) => state.user);
+  const isAdmin = user?.role === 'ADMIN';
 
-  // Form states
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [skillsInput, setSkillsInput] = useState('');
-  const [minExp, setMinExp] = useState(1);
+  const { jobs, filteredJobs, isLoading, fetchJobs, updateJob, deleteJob } = useJobs();
+  const {
+    searchQuery,
+    setSearchQuery,
+    detailJob,
+    editingJob,
+    deletingJob,
+    isFormModalOpen,
+    openCreateModal,
+    openEditModal,
+    closeFormModal,
+    openDetailDrawer,
+    closeDetailDrawer,
+    openDeleteModal,
+    closeDeleteModal,
+  } = useJobFeatureStore();
 
-  useEffect(() => {
-    fetchJobs();
-  }, [fetchJobs]);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const skills = skillsInput
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+  const canManageJob = (job: JobDescription) =>
+    Boolean(isAdmin || !job.createdById || job.createdById === user?.id);
 
-    if (skills.length === 0) {
-      toast.error('Vui lòng nhập ít nhất một kỹ năng');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      await jobApi.create({
-        title,
-        description,
-        requiredSkills: skills,
-        minExperience: Number(minExp),
-      });
-      toast.success('Tạo Job Description thành công');
-      setIsModalOpen(false);
-      setTitle('');
-      setDescription('');
-      setSkillsInput('');
-      setMinExp(1);
-      fetchJobs();
-    } catch {
-      // lỗi đã được axios interceptor hiển thị toast
-    } finally {
-      setSubmitting(false);
+  const handleFormSuccess = (savedJob: JobDescription, isEdit: boolean) => {
+    if (isEdit) {
+      updateJob(savedJob);
+      if (detailJob?.id === savedJob.id) {
+        openDetailDrawer({ ...detailJob, ...savedJob });
+      }
+    } else {
+      void fetchJobs();
     }
   };
 
-  const handleDelete = async (id: string, jobTitle: string) => {
-    if (window.confirm(`Bạn có chắc chắn muốn xóa vị trí "${jobTitle}"? Các kết quả đánh giá liên quan sẽ bị xóa theo.`)) {
-      try {
-        await deleteJob(id);
-        toast.success('Đã xóa Job Description');
-      } catch {
-        toast.error('Xóa thất bại');
+  const handleConfirmDelete = async () => {
+    if (!deletingJob) return;
+    setIsDeleting(true);
+    try {
+      await deleteJob(deletingJob.id);
+      toast.success('Đã xóa Job Description và các kết quả matching liên quan');
+      if (detailJob?.id === deletingJob.id) {
+        closeDetailDrawer();
       }
+      closeDeleteModal();
+    } catch {
+      toast.error('Xóa Job Description thất bại');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6 pb-12">
+      {/* Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Job Descriptions (Mô tả Công việc)</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Quản lý các vị trí tuyển dụng làm chuẩn đối soát cho AI Matching
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Quản lý Job Description
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Tạo và quản lý tiêu chuẩn tuyển dụng làm cơ sở sàng lọc và chấm điểm CV bằng AI.
           </p>
         </div>
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl shadow-md shadow-blue-500/20 transition"
+
+        {!isAdmin && <button
+          type="button"
+          onClick={openCreateModal}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-500/20 transition hover:bg-blue-700"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="h-4 w-4" />
           <span>Tạo JD mới</span>
-        </button>
+        </button>}
       </div>
 
-      {/* Loading state */}
-      {isLoading ? (
-        <div className="py-16 text-center text-slate-400">Đang tải danh sách vị trí...</div>
-      ) : jobs.length === 0 ? (
-        /* Empty State */
-        <div className="glass-panel text-center py-16 px-4 rounded-2xl border border-dashed border-slate-300">
-          <AlertCircle className="w-12 h-12 text-slate-400 mx-auto mb-3" />
-          <h3 className="text-base font-semibold text-slate-700">Chưa có Job Description nào</h3>
-          <p className="text-sm text-slate-500 mt-1 max-w-sm mx-auto">
-            Bấm &quot;Tạo JD mới&quot; để thiết lập tiêu chí kỹ thuật và số năm kinh nghiệm tuyển dụng.
-          </p>
+      {/* Thanh tìm kiếm nhanh JD */}
+      {jobs.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+          <div className="relative min-w-[240px] flex-1 sm:max-w-md">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm kiếm JD theo tiêu đề, kỹ năng hoặc mô tả..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-9 pr-8 text-xs text-slate-800 placeholder-slate-400 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-600"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <span className="text-xs font-medium text-slate-500">
+            Hiển thị <strong className="text-slate-800">{filteredJobs.length}</strong> / {jobs.length} vị trí tuyển dụng
+          </span>
         </div>
-      ) : (
-        /* Job Cards Grid */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {jobs.map((job) => (
+      )}
+
+      {/* Danh sách JD */}
+      {isLoading ? (
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((item) => (
             <div
-              key={job.id}
-              className="glass-panel p-6 rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between"
+              key={item}
+              className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white p-6"
             >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-bold text-base text-slate-900 line-clamp-1">{job.title}</h3>
-                  <button
-                    onClick={() => handleDelete(job.id, job.title)}
-                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
-                    title="Xóa JD"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <p className="text-xs text-slate-500 line-clamp-3 leading-relaxed">
-                  {job.description}
-                </p>
-
-                {/* Skills tags */}
-                <div className="flex flex-wrap gap-1.5 pt-2">
-                  {job.requiredSkills.map((skill, i) => (
-                    <span
-                      key={i}
-                      className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-100 rounded-md text-[11px] font-medium"
-                    >
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
-                <span className="flex items-center gap-1 font-medium text-slate-600">
-                  <Award className="w-3.5 h-3.5 text-amber-500" />
-                  Tối thiểu: {job.minExperience} năm
-                </span>
-                <span className="flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5" />
-                  {new Date(job.createdAt).toLocaleDateString('vi-VN')}
-                </span>
+              <div className="h-5 w-3/4 rounded bg-slate-200" />
+              <div className="mt-3 h-4 w-1/3 rounded bg-slate-100" />
+              <div className="mt-4 space-y-2">
+                <div className="h-3 w-full rounded bg-slate-100" />
+                <div className="h-3 w-5/6 rounded bg-slate-100" />
+                <div className="h-3 w-2/3 rounded bg-slate-100" />
               </div>
             </div>
           ))}
         </div>
-      )}
-
-      {/* Modal Tạo JD Mới */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-100 p-6 space-y-4 animate-in fade-in zoom-in duration-200">
-            <h2 className="text-lg font-bold text-slate-900">Tạo Job Description Mới</h2>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Tiêu đề công việc <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ví dụ: Senior Backend NodeJS Developer"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Số năm kinh nghiệm tối thiểu <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  max="30"
-                  required
-                  value={minExp}
-                  onChange={(e) => setMinExp(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Danh sách kỹ năng yêu cầu (ngăn cách bởi dấu phẩy){' '}
-                  <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ví dụ: React, TypeScript, Node.js, PostgreSQL"
-                  value={skillsInput}
-                  onChange={(e) => setSkillsInput(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Mô tả chi tiết vị trí <span className="text-red-500">*</span>
-                </label>
-                <textarea
-                  required
-                  rows={4}
-                  placeholder="Mô tả trách nhiệm công việc, quyền lợi và yêu cầu chuyên môn..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-md shadow-blue-500/20 transition disabled:opacity-50"
-                >
-                  {submitting ? 'Đang lưu...' : 'Lưu Job Description'}
-                </button>
-              </div>
-            </form>
-          </div>
+      ) : jobs.length === 0 ? (
+        <div className="glass-panel rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-16 text-center">
+          <AlertCircle className="mx-auto mb-3 h-12 w-12 text-slate-300" />
+          <h2 className="text-base font-semibold text-slate-800">Chưa có Job Description nào</h2>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">
+            {isAdmin ? 'Chưa có doanh nghiệp nào tạo Job Description.' : 'Tạo JD đầu tiên để lưu mô tả công việc, kỹ năng yêu cầu và số năm kinh nghiệm tối thiểu.'}
+          </p>
+          {!isAdmin && <button
+            type="button"
+            onClick={openCreateModal}
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Tạo JD ngay</span>
+          </button>}
+        </div>
+      ) : filteredJobs.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white py-14 text-center">
+          <p className="text-sm font-medium text-slate-700">
+            Không tìm thấy vị trí tuyển dụng nào khớp từ khóa “{searchQuery}”.
+          </p>
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            className="mt-3 rounded-lg bg-blue-50 px-3.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+          >
+            Xóa từ khóa tìm kiếm
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {filteredJobs.map((job) => (
+            <JobCard
+              key={job.id}
+              job={job}
+              canManage={canManageJob(job)}
+              isAdmin={isAdmin}
+              onViewDetail={openDetailDrawer}
+              onEdit={openEditModal}
+              onDelete={openDeleteModal}
+            />
+          ))}
         </div>
       )}
+
+      {/* Modal Tạo / Sửa JD */}
+      <JobFormModal
+        isOpen={isFormModalOpen}
+        editingJob={editingJob}
+        onClose={closeFormModal}
+        onSuccess={handleFormSuccess}
+      />
+
+      {/* Drawer Xem chi tiết JD & Thống kê phân bổ điểm */}
+      <JobDetailDrawer
+        job={detailJob}
+        canManage={detailJob ? canManageJob(detailJob) : false}
+        onClose={closeDetailDrawer}
+        onEdit={openEditModal}
+        onDelete={openDeleteModal}
+      />
+
+      {/* Modal Xác nhận xóa JD kèm cảnh báo Cascade MatchResult */}
+      <JobDeleteModal
+        job={deletingJob}
+        isDeleting={isDeleting}
+        onClose={closeDeleteModal}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 };
+
+export default JobsPage;

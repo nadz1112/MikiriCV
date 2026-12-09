@@ -3,9 +3,9 @@ import { jobService } from '../services/job.service.js';
 import { ApiResponse } from '../types/index.js';
 
 export class JobController {
-  async getAllJobs(_req: Request, res: Response<ApiResponse>, next: NextFunction): Promise<void> {
+  async getAllJobs(req: Request, res: Response<ApiResponse>, next: NextFunction): Promise<void> {
     try {
-      const jobs = await jobService.getAllJobs();
+      const jobs = await jobService.getAllJobs(req.user!);
       res.json({
         success: true,
         data: jobs,
@@ -17,7 +17,7 @@ export class JobController {
 
   async getJobById(req: Request, res: Response<ApiResponse>, next: NextFunction): Promise<void> {
     try {
-      const job = await jobService.getJobById(req.params.id);
+      const job = await jobService.getJobById(req.params.id, req.user!);
       res.json({
         success: true,
         data: job,
@@ -27,9 +27,21 @@ export class JobController {
     }
   }
 
+  async getJobStats(req: Request, res: Response<ApiResponse>, next: NextFunction): Promise<void> {
+    try {
+      const stats = await jobService.getJobStats(req.params.id, req.user!);
+      res.json({
+        success: true,
+        data: stats,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async createJob(req: Request, res: Response<ApiResponse>, next: NextFunction): Promise<void> {
     try {
-      const newJob = await jobService.createJob(req.body);
+      const newJob = await jobService.createJob(req.body, req.user!);
       res.status(201).json({
         success: true,
         message: 'Tạo Job Description thành công',
@@ -42,7 +54,7 @@ export class JobController {
 
   async updateJob(req: Request, res: Response<ApiResponse>, next: NextFunction): Promise<void> {
     try {
-      const updated = await jobService.updateJob(req.params.id, req.body);
+      const updated = await jobService.updateJob(req.params.id, req.body, req.user!);
       res.json({
         success: true,
         message: 'Cập nhật Job Description thành công',
@@ -55,7 +67,7 @@ export class JobController {
 
   async deleteJob(req: Request, res: Response<ApiResponse>, next: NextFunction): Promise<void> {
     try {
-      await jobService.deleteJob(req.params.id);
+      await jobService.deleteJob(req.params.id, req.user!);
       res.json({
         success: true,
         message: 'Đã xóa Job Description thành công',

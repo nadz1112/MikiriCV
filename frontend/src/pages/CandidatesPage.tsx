@@ -1,310 +1,115 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { useDropzone } from 'react-dropzone';
-import { UploadCloud, Search, Trash2, Mail, Phone, Clock, FileText, CheckCircle2 } from 'lucide-react';
-import { useCandidateStore } from '../store/useCandidateStore';
-import { candidateApi } from '../services/candidateApi';
-import toast from 'react-hot-toast';
+import React, { useEffect } from 'react';
+import { Briefcase, Sparkles } from 'lucide-react';
+import { CvDropzone } from '../features/candidates/components/CvDropzone';
+import { FilterBar } from '../features/candidates/components/FilterBar';
+import { CandidateTable } from '../features/candidates/components/CandidateTable';
+import { FloatingActionBar } from '../features/candidates/components/FloatingActionBar';
+import { useCandidateFeatureStore } from '../features/candidates/store/candidateStore';
+import { useCandidates } from '../features/candidates/hooks/useCandidates';
+import { useJobStore } from '../store/useJobStore';
+import { useAuthStore } from '../features/auth/authStore';
+import { useAutoRefresh } from '../shared/hooks/useAutoRefresh';
+import { useSubscriptionStore } from '../features/subscription/subscriptionStore';
 
 export const CandidatesPage: React.FC = () => {
-  const {
-    candidates,
-    isLoading,
-    filter,
-    selectedCandidates,
-    fetchCandidates,
-    setFilter,
-    toggleSelectCandidate,
-    selectAllCandidates,
-    clearSelection,
-    deleteCandidate,
-  } = useCandidateStore();
-
-  const [uploading, setUploading] = useState(false);
-  const [searchInput, setSearchInput] = useState(filter.search || '');
-  const [skillsInput, setSkillsInput] = useState(filter.skills || '');
-  const [minExpInput, setMinExpInput] = useState(filter.minExp || '');
+  const isHr = useAuthStore((state) => state.user?.role === 'ENTERPRISE');
+  const isAdmin = useAuthStore((state) => state.user?.role === 'ADMIN');
+  const subscription = useSubscriptionStore((state) => state.subscription);
+  const isFreePlan = isHr && subscription?.name === 'FREE';
+  const { filter, setPage, setJobId, setSkills, setMinExp } = useCandidateFeatureStore();
+  const { candidates, total, page, limit, isLoading, refresh } = useCandidates(filter, isAdmin);
+  const { jobs, fetchJobs } = useJobStore();
 
   useEffect(() => {
-    fetchCandidates();
-  }, [fetchCandidates]);
+    const controller = new AbortController();
+    void fetchJobs({ signal: controller.signal });
+    return () => controller.abort();
+  }, [fetchJobs]);
+  useAutoRefresh((signal) => fetchJobs({ background: true, signal }), isAdmin);
 
-  // Dropzone handling
-  const onDrop = useCallback(
-    async (acceptedFiles: File[]) => {
-      if (acceptedFiles.length === 0) return;
-      setUploading(true);
-      try {
-        const res = await candidateApi.upload(acceptedFiles);
-        toast.success(res.message || 'Tải lên CV thành công!');
-        fetchCandidates();
-      } catch {
-        // lỗi đã được xử lý bởi api interceptor
-      } finally {
-        setUploading(false);
-      }
-    },
-    [fetchCandidates]
-  );
+  const activeJob = jobs.find((j) => j.id === filter.jobId);
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    onDrop,
-    accept: {
-      'application/pdf': ['.pdf'],
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
-    },
-    maxSize: 10 * 1024 * 1024, // 10MB
-  });
-
-  const handleApplyFilter = (e: React.FormEvent) => {
-    e.preventDefault();
-    setFilter({
-      search: searchInput,
-      skills: skillsInput,
-      minExp: minExpInput,
-    });
-  };
-
-  const handleResetFilter = () => {
-    setSearchInput('');
-    setSkillsInput('');
-    setMinExpInput('');
-    setFilter({});
-  };
-
-  const handleSelectAll = () => {
-    if (selectedCandidates.length === candidates.length) {
-      clearSelection();
-    } else {
-      selectAllCandidates(candidates.map((c) => c.id));
-    }
-  };
-
-  const handleDelete = async (id: string, name: string) => {
-    if (window.confirm(`Xóa ứng viên "${name}" khỏi hệ thống?`)) {
-      try {
-        await deleteCandidate(id);
-        toast.success('Đã xóa hồ sơ ứng viên');
-      } catch {
-        toast.error('Xóa ứng viên thất bại');
-      }
-    }
+  const handleApplyJobCriteria = () => {
+    if (!activeJob) return;
+    setSkills(activeJob.requiredSkills);
+    setMinExp(activeJob.minExperience);
   };
 
   return (
-    <div className="space-y-6">
-      {/* Title & Stats */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-5 pb-20">
+      {/* Header & Ngữ cảnh JD đang chọn (Wireframe 4.2.2) */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Hồ sơ Ứng viên (Candidates)</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Tự động bóc tách thông tin từ PDF/DOCX và lọc nhanh bằng quy tắc (Rule-based)
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Quản lý CV</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {isFreePlan
+              ? 'Gói FREE: Tải lên từng CV đơn lẻ (tối đa 2 trang / ~3.000 ký tự) và chọn 1 hồ sơ để chấm điểm AI.'
+              : 'Tải lên hồ sơ PDF/DOCX hàng loạt, sàng lọc nhanh theo kỹ năng và chọn ứng viên đưa vào AI Matching.'}
           </p>
         </div>
-        {selectedCandidates.length > 0 && (
-          <div className="flex items-center gap-2 bg-blue-50 text-blue-700 px-3 py-1.5 rounded-xl text-xs font-semibold">
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Đã chọn {selectedCandidates.length} ứng viên</span>
-          </div>
-        )}
-      </div>
 
-      {/* Upload Drag & Drop Area */}
-      <div
-        {...getRootProps()}
-        className={`glass-panel border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition-all ${
-          isDragActive
-            ? 'border-blue-500 bg-blue-50/50 scale-[1.01]'
-            : 'border-slate-300 hover:border-blue-400 hover:bg-slate-50/50'
-        }`}
-      >
-        <input {...getInputProps()} />
-        <div className="max-w-md mx-auto space-y-3">
-          <div className="p-3 bg-blue-50 text-blue-600 rounded-2xl inline-block shadow-sm">
-            <UploadCloud className="w-8 h-8 mx-auto" />
-          </div>
-          <div>
-            <h3 className="font-semibold text-slate-800 text-sm sm:text-base">
-              {uploading
-                ? 'Đang tải lên và trích xuất dữ liệu...'
-                : isDragActive
-                ? 'Thả các file CV vào đây'
-                : 'Kéo thả file CV vào đây, hoặc bấm để chọn'}
-            </h3>
-            <p className="text-xs text-slate-400 mt-1">
-              Hỗ trợ định dạng .PDF, .DOCX. Dung lượng tối đa 10MB/file.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Rule-based Filter Bar */}
-      <form
-        onSubmit={handleApplyFilter}
-        className="glass-panel p-4 rounded-2xl border border-slate-200/80 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
-      >
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1">Tìm từ khóa / Họ tên</label>
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              placeholder="Nhập từ khóa..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1">Kỹ năng (ngăn cách dấu phẩy)</label>
-          <input
-            type="text"
-            placeholder="Ví dụ: React, Node.js..."
-            value={skillsInput}
-            onChange={(e) => setSkillsInput(e.target.value)}
-            className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1">Kinh nghiệm tối thiểu (năm)</label>
-          <input
-            type="number"
-            min="0"
-            placeholder="Ví dụ: 2"
-            value={minExpInput}
-            onChange={(e) => setMinExpInput(e.target.value)}
-            className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-
-        <div className="flex gap-2">
-          <button
-            type="submit"
-            className="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
+        {/* Selector JD đang chọn làm ngữ cảnh */}
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 shadow-sm">
+          <Briefcase className="h-4 w-4 text-blue-600" />
+          <label htmlFor="context-jd" className="text-xs font-semibold text-slate-600">
+            JD đang chọn:
+          </label>
+          <select
+            id="context-jd"
+            value={filter.jobId || ''}
+            onChange={(e) => setJobId(e.target.value || undefined)}
+            className="max-w-[260px] truncate rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
           >
-            Lọc hồ sơ
-          </button>
-          <button
-            type="button"
-            onClick={handleResetFilter}
-            className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-semibold transition"
-          >
-            Đặt lại
-          </button>
-        </div>
-      </form>
+            <option value="">— Toàn bộ ứng viên (Chưa gắn JD) —</option>
+            {jobs.map((job) => (
+              <option key={job.id} value={job.id}>
+                {job.title} ({job._count?.matchResults ?? 0} đã chấm)
+              </option>
+            ))}
+          </select>
 
-      {/* Candidate Table */}
-      <div className="glass-panel rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm">
-        {isLoading ? (
-          <div className="py-16 text-center text-slate-400 text-sm">Đang tải danh sách hồ sơ...</div>
-        ) : candidates.length === 0 ? (
-          <div className="py-16 text-center text-slate-400 text-sm">
-            Không tìm thấy ứng viên nào phù hợp với điều kiện lọc.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-100/70 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-[10px]">
-                <tr>
-                  <th className="p-4 w-10 text-center">
-                    <input
-                      type="checkbox"
-                      checked={
-                        candidates.length > 0 && selectedCandidates.length === candidates.length
-                      }
-                      onChange={handleSelectAll}
-                      className="rounded text-blue-600 focus:ring-blue-500"
-                    />
-                  </th>
-                  <th className="p-4">Ứng viên</th>
-                  <th className="p-4">Liên hệ</th>
-                  <th className="p-4">Kinh nghiệm</th>
-                  <th className="p-4">Kỹ năng trích xuất</th>
-                  <th className="p-4 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {candidates.map((c) => {
-                  const isSelected = selectedCandidates.includes(c.id);
-                  return (
-                    <tr
-                      key={c.id}
-                      className={`hover:bg-blue-50/40 transition-colors ${
-                        isSelected ? 'bg-blue-50/60' : ''
-                      }`}
-                    >
-                      <td className="p-4 text-center">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectCandidate(c.id)}
-                          className="rounded text-blue-600 focus:ring-blue-500"
-                        />
-                      </td>
-                      <td className="p-4">
-                        <div className="font-semibold text-slate-800 text-sm">{c.fullName}</div>
-                        <div className="text-slate-400 flex items-center gap-1 mt-0.5">
-                          <FileText className="w-3 h-3" />
-                          <span className="truncate max-w-xs">{c.fileName}</span>
-                        </div>
-                      </td>
-                      <td className="p-4 space-y-1 text-slate-600">
-                        {c.email && (
-                          <div className="flex items-center gap-1.5">
-                            <Mail className="w-3 h-3 text-slate-400" />
-                            <span>{c.email}</span>
-                          </div>
-                        )}
-                        {c.phone && (
-                          <div className="flex items-center gap-1.5">
-                            <Phone className="w-3 h-3 text-slate-400" />
-                            <span>{c.phone}</span>
-                          </div>
-                        )}
-                      </td>
-                      <td className="p-4 font-medium text-slate-700">
-                        <div className="flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{c.yearsOfExperience} năm</span>
-                        </div>
-                      </td>
-                      <td className="p-4">
-                        <div className="flex flex-wrap gap-1 max-w-md">
-                          {c.skills.slice(0, 5).map((s, i) => (
-                            <span
-                              key={i}
-                              className="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-medium"
-                            >
-                              {s}
-                            </span>
-                          ))}
-                          {c.skills.length > 5 && (
-                            <span className="text-[10px] text-slate-400 self-center">
-                              +{c.skills.length - 5}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="p-4 text-right">
-                        <button
-                          onClick={() => handleDelete(c.id, c.fullName)}
-                          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
-                          title="Xóa hồ sơ"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+          {activeJob && (
+            <button
+              type="button"
+              onClick={handleApplyJobCriteria}
+              className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+              title="Lọc nhanh ứng viên theo kỹ năng và số năm kinh nghiệm của JD này"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Áp tiêu chí JD</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Khu vực kéo-thả Upload CV (FR2 - Wireframe 4.2.2) */}
+      {isHr && <CvDropzone onUploadSuccess={refresh} />}
+
+      {/* Sticky FilterBar (FR3) */}
+      <FilterBar refreshKey={total} />
+
+      {/* Bảng dữ liệu ứng viên (FR5.1) */}
+      <CandidateTable
+        candidates={candidates}
+        total={total}
+        page={page}
+        limit={limit}
+        isLoading={isLoading}
+        onPageChange={setPage}
+        onCandidateDeleted={refresh}
+      />
+
+      {/* Thanh hành động nổi khi tích chọn ứng viên (Wireframe 4.2.2) */}
+      {isHr && (
+        <FloatingActionBar
+          failedCandidateIds={candidates
+            .filter((c) => c.extractionStatus === 'FAILED')
+            .map((c) => c.id)}
+          onBulkDeleted={refresh}
+        />
+      )}
     </div>
   );
 };
+
+export default CandidatesPage;
