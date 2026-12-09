@@ -29,6 +29,15 @@ describe('LoginPage', () => {
     expect(mocks.login).not.toHaveBeenCalled();
   });
 
+  it('rejects spaces inside or around the email field', async () => {
+    const user = userEvent.setup(); renderLogin();
+    await user.type(screen.getByLabelText('Email'), ' hr@example.com');
+    await user.type(screen.getByLabelText('Mật khẩu'), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+    expect(await screen.findByText('Email không được chứa khoảng trắng')).toBeTruthy();
+    expect(mocks.login).not.toHaveBeenCalled();
+  });
+
   it('shows server errors and redirects ENTERPRISE to dashboard after login', async () => {
     const user = userEvent.setup(); renderLogin();
     mocks.login.mockRejectedValueOnce({ response: { data: { error: { message: 'Email hoặc mật khẩu không đúng' } } } });

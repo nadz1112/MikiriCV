@@ -84,7 +84,7 @@ function formatMatchingJobDto(job: {
 export class MatchingService {
   constructor(
     private readonly aiProvider: AIMatchingProvider = geminiMatchingProvider,
-    private readonly runner: { enqueue(jobId: string): void } = matchingJobRunner,
+    private readonly runner: { enqueue(jobId: string): void; requestAbort?(jobId: string): void } = matchingJobRunner,
   ) {}
 
   async runMatching(dto: RunMatchingDto, ownerId?: string, operationKey: string = randomUUID()) {
@@ -353,6 +353,7 @@ export class MatchingService {
       return formatMatchingJobDto(cancelled);
     }
 
+    this.runner.requestAbort?.(jobId);
     const updated = await prisma.matchingJob.update({
       where: { id: jobId },
       data: { cancelRequested: true },

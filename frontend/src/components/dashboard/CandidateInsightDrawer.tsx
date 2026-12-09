@@ -1,5 +1,5 @@
 import { ModalPortal } from '../common/ModalPortal';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   Sparkles,
@@ -18,6 +18,7 @@ import {
   GraduationCap,
   Calendar,
   Lock,
+  GripVertical,
 } from 'lucide-react';
 import { Candidate, MatchResult } from '../../types';
 
@@ -41,6 +42,33 @@ const POTENTIAL_LABEL_MAP = {
   insufficient_evidence: { label: 'Chưa đủ bằng chứng', className: 'bg-slate-200 text-slate-700' },
 } as const;
 
+const DRAWER_WIDTH_STORAGE_KEY = 'mikiricv:insight-drawer-width';
+const DEFAULT_DRAWER_WIDTH = 672;
+const MIN_DRAWER_WIDTH = 440;
+const MAX_DRAWER_WIDTH = 1280;
+
+function clampDrawerWidth(width: number): number {
+  const viewportMax = typeof window !== 'undefined' ? Math.min(MAX_DRAWER_WIDTH, Math.max(MIN_DRAWER_WIDTH, window.innerWidth - 48)) : MAX_DRAWER_WIDTH;
+  return Math.max(MIN_DRAWER_WIDTH, Math.min(viewportMax, Math.round(width)));
+}
+
+function readInitialDrawerWidth(): number {
+  try {
+    const raw = typeof window !== 'undefined' ? window.localStorage.getItem(DRAWER_WIDTH_STORAGE_KEY) : null;
+    if (raw) {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed >= MIN_DRAWER_WIDTH) {
+        return clampDrawerWidth(parsed);
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_DRAWER_WIDTH;
+}
+
+export type InsightDrawerSection = 'overview' | 'score' | 'skills';
+
 interface CandidateInsightDrawerProps {
   isOpen: boolean;
   onClose: () => void;
@@ -50,6 +78,7 @@ interface CandidateInsightDrawerProps {
   onDeleteRequest: (candidate: Candidate) => void;
   showHistory?: boolean;
   plan?: 'FREE' | 'PLUS';
+  initialSection?: InsightDrawerSection;
   isLoading?: boolean;
   error?: string;
   onRetry?: () => void;
@@ -64,6 +93,7 @@ export const CandidateInsightDrawer: React.FC<CandidateInsightDrawerProps> = ({
   onDeleteRequest,
   showHistory = false,
   plan,
+  initialSection = 'overview',
   isLoading = false,
   error = '',
   onRetry,
@@ -71,6 +101,60 @@ export const CandidateInsightDrawer: React.FC<CandidateInsightDrawerProps> = ({
   const isFreePlan = plan === 'FREE';
   const [showRawText, setShowRawText] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [drawerWidth, setDrawerWidth] = useState<number>(readInitialDrawerWidth);
+  const [highlightedSection, setHighlightedSection] = useState<'score' | 'skills' | null>(null);
+
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const scoreSectionRef = useRef<HTMLDivElement>(null);
+  const skillsSectionRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen || isLoading) return;
+    if (initialSection === 'overview') {
+      if (typeof bodyRef.current?.scrollTo === 'function') {
+        bodyRef.current.scrollTo({ top: 0 });
+      }
+      setHighlightedSection(null);
+      return;
+    }
+
+    const target = initialSection === 'score' ? scoreSectionRef.current : skillsSectionRef.current;
+    if (target && typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    setHighlightedSection(initialSection);
+    const timer = window.setTimeout(() => setHighlightedSection(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, isLoading, initialSection, candidate?.id, matchResult?.id]);
+
+  const handleResizePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const next = clampDrawerWidth(window.innerWidth - moveEvent.clientX);
+      setDrawerWidth(next);
+      try {
+        window.localStorage.setItem(DRAWER_WIDTH_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors
+      }
+    };
+    const onPointerUp = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  };
+
+  const handleResetWidth = () => {
+    const next = clampDrawerWidth(DEFAULT_DRAWER_WIDTH);
+    setDrawerWidth(next);
+    try {
+      window.localStorage.setItem(DRAWER_WIDTH_STORAGE_KEY, String(next));
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   if (!isOpen || !candidate) return null;
 
@@ -130,8 +214,29 @@ export const CandidateInsightDrawer: React.FC<CandidateInsightDrawerProps> = ({
         className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"
       />
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div role="dialog" aria-modal="true" aria-label="Chi tiết ứng viên" className="w-screen max-w-2xl bg-white shadow-2xl flex flex-col border-l border-slate-200 animate-in slide-in-from-right duration-300">
+      <div className="fixed inset-y-0 right-0 max-w-full flex pl-4 sm:pl-10">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Chi tiết ứng viên"
+          style={{ width: `min(100vw, ${drawerWidth}px)` }}
+          className="relative max-w-full bg-white shadow-2xl flex flex-col border-l border-slate-200 animate-in slide-in-from-right duration-300"
+        >
+          {/* Thanh kéo thay đổi độ rộng Drawer */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Kéo để thay đổi kích thước bảng chi tiết"
+            title="Kéo để thay đổi kích thước (nhấp đúp để đặt lại mặc định)"
+            onPointerDown={handleResizePointerDown}
+            onDoubleClick={handleResetWidth}
+            className="group absolute inset-y-0 -left-1.5 z-20 hidden w-3 cursor-col-resize items-center justify-center sm:flex"
+          >
+            <div className="h-full w-0.5 bg-transparent transition-colors group-hover:bg-blue-400" />
+            <span className="pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full border border-slate-200 bg-white py-1.5 px-0.5 text-slate-400 opacity-0 shadow-sm transition-opacity group-hover:opacity-100">
+              <GripVertical className="h-4 w-4" />
+            </span>
+          </div>
           {/* Header */}
           <div className="px-6 py-5 border-b border-slate-100 flex items-start justify-between bg-slate-50/70">
             <div className="space-y-1">
@@ -160,7 +265,7 @@ export const CandidateInsightDrawer: React.FC<CandidateInsightDrawerProps> = ({
           </div>
 
           {/* Drawer Body - Scrollable */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          <div ref={bodyRef} className="flex-1 overflow-y-auto p-6 space-y-6">
             {isLoading ? <p role="status" className="py-8 text-center text-slate-500">Đang tải chi tiết ứng viên…</p> : error ? <div role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}<button type="button" onClick={onRetry} className="ml-3 font-semibold underline">Thử lại</button></div> : <>
             {/* Candidate Quick Info Bar */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 bg-slate-50/80 rounded-xl border border-slate-100 text-xs text-slate-600">
@@ -206,6 +311,12 @@ export const CandidateInsightDrawer: React.FC<CandidateInsightDrawerProps> = ({
             </section>}
 
             {/* Score Showcase Hero */}
+            <div
+              ref={scoreSectionRef}
+              className={`space-y-6 rounded-2xl transition-all duration-300 ${
+                highlightedSection === 'score' ? 'ring-2 ring-blue-500 ring-offset-4 bg-blue-50/20' : ''
+              }`}
+            >
             {matchResult ? (
               <div className="p-6 rounded-2xl bg-gradient-to-r from-slate-900 to-slate-800 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
                 <div className="flex items-center gap-4">
@@ -308,6 +419,7 @@ export const CandidateInsightDrawer: React.FC<CandidateInsightDrawerProps> = ({
                 </div>
               </div>
             )}
+            </div>
 
             {!isFreePlan && matchResult && (
               <div className="grid gap-4 sm:grid-cols-2">
@@ -419,6 +531,12 @@ export const CandidateInsightDrawer: React.FC<CandidateInsightDrawerProps> = ({
             )}
 
             {/* 2 Cột Gestalt: Kỹ năng khớp (Xanh) vs Kỹ năng thiếu (Đỏ nhạt) */}
+            <div
+              ref={skillsSectionRef}
+              className={`space-y-6 rounded-2xl transition-all duration-300 ${
+                highlightedSection === 'skills' ? 'ring-2 ring-emerald-500 ring-offset-4 bg-emerald-50/20' : ''
+              }`}
+            >
             {!isFreePlan && matchResult && ([['3 điểm nổi bật', matchResult.highlights], ['Phân tích kỹ năng', matchResult.skillAnalysis], ['Điểm cần xác minh (Red flags)', matchResult.redFlags]] as const).map(([title, items]) => items && items.length > 0 ? <section key={title} className="rounded-xl border border-slate-200 bg-white p-4"><h3 className="font-semibold text-slate-800">{title}</h3><ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-600">{items.map((item, index) => <li key={index}>{item}</li>)}</ul></section> : null)}
             {matchResult && (
               <div className="space-y-3">
@@ -482,6 +600,7 @@ export const CandidateInsightDrawer: React.FC<CandidateInsightDrawerProps> = ({
                 </div>
               </div>
             )}
+            </div>
 
             {isFreePlan && matchResult && (
               <section

@@ -56,6 +56,13 @@ export const MatchingControlPanel: React.FC<MatchingControlPanelProps> = ({
   const isFreePlan = maxCvPerCall !== undefined ? maxCvPerCall === 1 : plan === 'FREE';
   const batchExceeded = maxCvPerCall !== undefined && selectedCandidateIds.length > maxCvPerCall;
   const quotaExhausted = remainingQuota !== undefined && remainingQuota <= 0;
+  const selectedSet = new Set(selectedCandidateIds);
+  const orderedCandidates = [...selectableCandidates].sort((a, b) => {
+    const aSel = selectedSet.has(a.id) ? 0 : 1;
+    const bSel = selectedSet.has(b.id) ? 0 : 1;
+    return aSel - bSel;
+  });
+  const selectedCandidateObjects = orderedCandidates.filter((c) => selectedSet.has(c.id));
   const visibleIds = selectableCandidates.map((c) => c.id);
   const allVisibleSelected =
     visibleIds.length > 0 && visibleIds.every((id) => selectedCandidateIds.includes(id));
@@ -201,13 +208,37 @@ export const MatchingControlPanel: React.FC<MatchingControlPanelProps> = ({
           </div>
 
           {/* Lưới chọn ứng viên */}
-          {selectableCandidates.length === 0 ? (
+          {selectedCandidateObjects.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/50 px-3 py-2">
+              <span className="text-[11px] font-semibold text-blue-800 mr-1">
+                Đang chọn ({selectedCandidateObjects.length}):
+              </span>
+              {selectedCandidateObjects.slice(0, 8).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => onToggleCandidate(c.id)}
+                  className="inline-flex items-center gap-1 rounded-full bg-white border border-blue-200 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 transition"
+                  title="Bấm để bỏ chọn ứng viên này"
+                >
+                  <span className="max-w-[140px] truncate">{c.fullName}</span>
+                  <X className="h-3 w-3" />
+                </button>
+              ))}
+              {selectedCandidateObjects.length > 8 && (
+                <span className="text-[11px] font-semibold text-blue-700">
+                  +{selectedCandidateObjects.length - 8} khác
+                </span>
+              )}
+            </div>
+          )}
+          {orderedCandidates.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center text-xs text-slate-400">
               Không có ứng viên hợp lệ nào khớp bộ lọc hiện tại.
             </div>
           ) : (
             <div className="grid max-h-56 grid-cols-1 gap-2 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50/60 p-2.5 sm:grid-cols-2">
-              {selectableCandidates.map((candidate) => {
+              {orderedCandidates.map((candidate) => {
                 const isSelected = selectedCandidateIds.includes(candidate.id);
                 const existingScore = scoredByCandidateId.get(candidate.id);
 

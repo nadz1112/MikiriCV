@@ -61,6 +61,7 @@ export async function evaluateCandidateWithAi(
   plan?: 'FREE' | 'PLUS',
   companyId?: string | null,
   operationKey: string = randomUUID(),
+  options?: { signal?: AbortSignal },
 ) {
   let saving = false;
   let inputTokens: number | null = null;
@@ -68,7 +69,13 @@ export async function evaluateCandidateWithAi(
   let reservationId: string | undefined;
   let providerStarted = false;
   let accounted = false;
+  const assertNotCancelled = () => {
+    if (options?.signal?.aborted) {
+      throw new AppError(499, 'JOB_CANCELLED', 'Đã hủy theo yêu cầu');
+    }
+  };
   try {
+    assertNotCancelled();
     const subscription = await getUserSubscription(ownerId ?? job.ownerId);
     if ((plan && subscription.name !== plan) || (companyId && companyId !== subscription.companyId)) throw new AppError(409, 'PLAN_CHANGED', 'Gói dịch vụ hoặc doanh nghiệp đã thay đổi. Vui lòng tạo lại yêu cầu.');
     plan = subscription.name;
@@ -92,8 +99,10 @@ export async function evaluateCandidateWithAi(
     }
 
     const inputBudget = await aiProvider.countInputTokens(prompt, isFree ? 'FREE' : 'PLUS');
+    assertNotCancelled();
     const reservation = await reserveTokens(ownerId ?? job.ownerId, inputBudget + subscription.maxOutputTokens, aiProvider.modelName, operationKey, { companyId: subscription.companyId, plan: subscription.name, maxOutputTokens: subscription.maxOutputTokens });
     reservationId = reservation.id;
+    assertNotCancelled();
     await startReservation(reservation.id);
     providerStarted = true;
     const aiResponse = await aiProvider.generateEvaluation(prompt, isFree ? 'FREE' : 'PLUS', subscription.maxOutputTokens);
@@ -104,10 +113,12 @@ export async function evaluateCandidateWithAi(
     try { await settleTokens(reservation.id, aiResponse, false); }
     catch (error) { if (error instanceof AppError) throw error; throw new AppError(500, 'TOKEN_SETTLEMENT_FAILED', 'Không thể quyết toán token. Lần gọi đang chờ đối soát; không tự động gọi AI lại.'); }
     accounted = true;
+    assertNotCancelled();
     const parsedResult = sanitizeAndParseGeminiResponse(aiResponse.rawText, { weights, plan });
     const promptVersion = isFree ? 'free-1.0' : aiProvider.promptVersion;
     const freeHighlights = (parsedResult.highlights ?? []).slice(0, 3);
 
+    assertNotCancelled();
     saving = true;
     const savedMatch = await prisma.matchResult.upsert({
       where: {

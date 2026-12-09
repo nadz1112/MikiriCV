@@ -45,7 +45,12 @@ export function toWhere(f: CandidateFilter, normalizer: SkillNormalizer): Prisma
       const skills = normalizedSkills.map((skill): Prisma.CandidateWhereInput =>
         normalizer.normalize(skill)
           ? { skills: { has: skill } }
-          : { searchText: { contains: normalizeForSearch(skill) } },
+          : {
+              OR: [
+                { skills: { has: skill } },
+                { searchText: { contains: normalizeForSearch(skill) } },
+              ],
+            },
       );
       parts.push(f.skillMode === 'all' ? { AND: skills } : { OR: skills });
     }
@@ -134,6 +139,29 @@ export class CandidateRepository {
     return prisma.candidate.findUnique({ where: { id, ...(ownerId ? { ownerId } : {}) } });
   }
 
+  findManyOwned(ids: string[], ownerId?: string) {
+    return prisma.candidate.findMany({
+      where: { id: { in: ids }, ...(ownerId ? { ownerId } : {}) },
+      select: { id: true, fileUrl: true },
+    });
+  }
+
+  findByContentHash(ownerId: string, contentHash: string) {
+    return prisma.candidate.findFirst({
+      where: { ownerId, contentHash },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async updateOwned(id: string, ownerId: string, data: Prisma.CandidateUpdateInput) {
+    const existing = await this.findOwned(id, ownerId);
+    if (!existing) return null;
+    return prisma.candidate.update({
+      where: { id },
+      data,
+    });
+  }
+
   findDetail(id: string, ownerId?: string) {
     const where = {
       id,
@@ -162,6 +190,16 @@ export class CandidateRepository {
   delete(id: string, ownerId?: string) {
     const where: Prisma.CandidateWhereInput = {
       id,
+      ...(ownerId ? { ownerId } : {}),
+    };
+    return prisma.candidate.deleteMany({
+      where,
+    });
+  }
+
+  deleteMany(ids: string[], ownerId?: string) {
+    const where: Prisma.CandidateWhereInput = {
+      id: { in: ids },
       ...(ownerId ? { ownerId } : {}),
     };
     return prisma.candidate.deleteMany({

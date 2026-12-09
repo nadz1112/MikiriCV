@@ -22,8 +22,8 @@ apiRouter.get('/health', (_req, res) => {
 });
 
 apiRouter.use('/auth', authRoutes);
-apiRouter.use('/skills', skillRoutes);
 apiRouter.use(authenticate);
+apiRouter.use('/skills', skillRoutes);
 apiRouter.use('/users', userRoutes);
 apiRouter.use('/admin', adminRoutes);
 apiRouter.use('/admin', tokenBillingRoutes);
