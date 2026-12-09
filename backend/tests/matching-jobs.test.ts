@@ -274,5 +274,56 @@ describe('async matching jobs and runner', () => {
     expect(mocks.refundAnalyses).toHaveBeenCalledWith({ companyId: 'company-1', monthDate: quotaMonth }, 1);
     expect(mocks.prisma.matchResult.upsert).toHaveBeenCalledTimes(1);
   });
+
+  it('prevents aborted items from writing to MatchResult when cancel is requested mid-flight', async () => {
+    const quotaMonth = new Date('2026-11-01T00:00:00Z');
+    const runner = new MatchingJobRunner({
+      modelName: 'gemini-3.6-flash',
+      promptVersion: 'cvtest-1.0',
+      countInputTokens: vi.fn(async () => {
+        runner.requestAbort('job-abort');
+        return 100;
+      }),
+      generateEvaluation: vi.fn(),
+    });
+    mocks.prisma.matchingJob.findUnique
+      .mockResolvedValueOnce({ id: 'job-abort', status: 'QUEUED', startedAt: null, cancelRequested: false, companyId: 'company-1', quotaMonth })
+      .mockResolvedValueOnce({
+        id: 'job-abort',
+        ownerId: 'hr-1',
+        companyId: 'company-1',
+        planName: 'PLUS',
+        quotaMonth,
+        cancelRequested: false,
+        jobDescription: { id: 'jd-1', ownerId: 'hr-1', title: 'Backend', description: 'Build APIs', requiredSkills: ['Node.js'], minExperience: 2 },
+      })
+      .mockResolvedValueOnce({
+        id: 'job-abort',
+        ownerId: 'hr-1',
+        companyId: 'company-1',
+        planName: 'PLUS',
+        quotaMonth,
+        cancelRequested: true,
+        jobDescription: { id: 'jd-1', ownerId: 'hr-1', title: 'Backend', description: 'Build APIs', requiredSkills: ['Node.js'], minExperience: 2 },
+      });
+    mocks.prisma.matchingJobItem.findMany.mockResolvedValueOnce([
+      {
+        id: 'item-abort',
+        attempts: 0,
+        candidate: { id: 'c1', fullName: 'Truong My Duyen', rawText: 'QA', skills: ['Git'], yearsOfExperience: 2, extractionStatus: 'SUCCESS' },
+      },
+    ]);
+    mocks.prisma.matchingJobItem.updateMany.mockResolvedValue({ count: 0 });
+    mocks.prisma.matchingJob.update.mockResolvedValue({});
+    mocks.prisma.matchingJobItem.update.mockResolvedValue({});
+
+    await runner.processJob('job-abort');
+
+    expect(mocks.prisma.matchResult.upsert).not.toHaveBeenCalled();
+    expect(mocks.prisma.matchingJobItem.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'item-abort' },
+      data: expect.objectContaining({ status: 'SKIPPED', errorCode: 'JOB_CANCELLED' }),
+    }));
+  });
 });
 

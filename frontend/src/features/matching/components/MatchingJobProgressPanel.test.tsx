@@ -24,3 +24,19 @@ it('distinguishes partial failures from successful completion', () => {
   rerender(<MatchingJobProgressPanel {...props} job={{ ...job, failed: 0, items: [] }} />);
   expect(screen.getByText('Hoàn tất')).toBeTruthy();
 });
+
+it('shows resume button for cancelled items when job is cancelled', () => {
+  const resume = vi.fn();
+  const cancelledJob: MatchingJob = {
+    ...job,
+    status: 'CANCELLED',
+    failed: 0,
+    items: [
+      { id: 'c1', candidateId: 'cv1', candidateName: 'An', status: 'DONE', attempts: 1, errorCode: null, errorMessage: null, finishedAt: null },
+      { id: 'c2', candidateId: 'cv2', candidateName: 'Binh', status: 'SKIPPED', attempts: 0, errorCode: 'JOB_CANCELLED', errorMessage: 'Đã hủy theo yêu cầu', finishedAt: null },
+    ],
+  };
+  render(<MatchingJobProgressPanel job={cancelledJob} isCancelling={false} isRetrying={false} onCancel={vi.fn()} onRetryFailed={vi.fn()} onResumeCancelled={resume} onDismiss={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục đánh giá (1)' }));
+  expect(resume).toHaveBeenCalledOnce();
+});

@@ -4,11 +4,13 @@ import {
   CheckCircle2,
   Clock,
   LoaderCircle,
+  Play,
   RotateCcw,
   StopCircle,
   X,
 } from 'lucide-react';
 import type { MatchingItemStatus, MatchingJob, MatchingJobStatus } from '../../../types';
+import { useNetworkStore } from '../../../shared/offline/networkStore';
 
 interface MatchingJobProgressPanelProps {
   job: MatchingJob;
@@ -16,6 +18,7 @@ interface MatchingJobProgressPanelProps {
   isRetrying: boolean;
   onCancel: () => void;
   onRetryFailed: () => void;
+  onResumeCancelled?: () => void;
   onDismiss: () => void;
 }
 
@@ -40,12 +43,15 @@ export const MatchingJobProgressPanel: React.FC<MatchingJobProgressPanelProps> =
   isRetrying,
   onCancel,
   onRetryFailed,
+  onResumeCancelled,
   onDismiss,
 }) => {
+  const isOnline = useNetworkStore((state) => state.isOnline);
   const isTerminal = ['COMPLETED', 'CANCELLED', 'FAILED'].includes(job.status);
   const percent = job.total > 0 ? Math.min(100, Math.round((job.processed / job.total) * 100)) : 0;
   const items = job.items ?? [];
   const failedItems = items.filter((item) => item.status === 'FAILED');
+  const cancelledItems = items.filter((item) => item.status === 'SKIPPED' && item.errorCode === 'JOB_CANCELLED');
   const completedWithErrors = job.status === 'COMPLETED' && job.failed > 0;
   const allFailed = completedWithErrors && job.failed === job.total;
   const statusInfo = completedWithErrors
@@ -85,25 +91,40 @@ export const MatchingJobProgressPanel: React.FC<MatchingJobProgressPanelProps> =
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {!isTerminal && (
             <button
               type="button"
-              disabled={isCancelling || job.cancelRequested}
+              disabled={!isOnline || isCancelling || job.cancelRequested}
               onClick={onCancel}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+              title={!isOnline ? 'Cần kết nối mạng để dừng tiến trình' : undefined}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
             >
               <StopCircle className="h-3.5 w-3.5" />
               <span>{job.cancelRequested ? 'Đang dừng...' : 'Dừng đánh giá'}</span>
             </button>
           )}
 
+          {isTerminal && cancelledItems.length > 0 && onResumeCancelled && (
+            <button
+              type="button"
+              disabled={!isOnline || isRetrying}
+              onClick={onResumeCancelled}
+              title={!isOnline ? 'Cần kết nối mạng để tiếp tục đánh giá' : undefined}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
+            >
+              <Play className="h-3.5 w-3.5" />
+              <span>Tiếp tục đánh giá ({cancelledItems.length})</span>
+            </button>
+          )}
+
           {isTerminal && failedItems.length > 0 && (
             <button
               type="button"
-              disabled={isRetrying}
+              disabled={!isOnline || isRetrying}
               onClick={onRetryFailed}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+              title={!isOnline ? 'Cần kết nối mạng để thử lại các hồ sơ lỗi' : undefined}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Thử lại các hồ sơ lỗi ({failedItems.length})</span>

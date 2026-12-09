@@ -86,7 +86,7 @@ export const CandidatesPage: React.FC = () => {
       {isHr && <CvDropzone onUploadSuccess={refresh} />}
 
       {/* Sticky FilterBar (FR3) */}
-      <FilterBar />
+      <FilterBar refreshKey={total} />
 
       {/* Bảng dữ liệu ứng viên (FR5.1) */}
       <CandidateTable
@@ -100,7 +100,14 @@ export const CandidatesPage: React.FC = () => {
       />
 
       {/* Thanh hành động nổi khi tích chọn ứng viên (Wireframe 4.2.2) */}
-      {isHr && <FloatingActionBar />}
+      {isHr && (
+        <FloatingActionBar
+          failedCandidateIds={candidates
+            .filter((c) => c.extractionStatus === 'FAILED')
+            .map((c) => c.id)}
+          onBulkDeleted={refresh}
+        />
+      )}
     </div>
   );
 };

@@ -13,7 +13,14 @@ import {
   setApiBaseUrl,
 } from '../shared/platform/runtime';
 
-const schema = z.object({ email: z.string().email('Vui lòng nhập email hợp lệ'), password: z.string().min(1, 'Vui lòng nhập mật khẩu') });
+const schema = z.object({
+  email: z
+    .string()
+    .min(1, 'Vui lòng nhập email hợp lệ')
+    .refine((v) => !/\s/.test(v), 'Email không được chứa khoảng trắng')
+    .pipe(z.string().email('Vui lòng nhập email hợp lệ')),
+  password: z.string().min(1, 'Vui lòng nhập mật khẩu'),
+});
 type FormValues = z.infer<typeof schema>;
 export function LoginPage() {
   const { user, status, login } = useAuthStore(); const location = useLocation(); const navigate = useNavigate();
@@ -110,7 +117,7 @@ export function LoginPage() {
         <form noValidate onSubmit={onSubmit} className="mt-7 space-y-5">
           {(location.state as { notice?: string } | null)?.notice && <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{(location.state as { notice?: string }).notice}</div>}
           {serverError && <div role="alert" aria-live="polite" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{serverError}</div>}
-          <div><label htmlFor="email" className="mb-1.5 block text-sm font-medium text-slate-700">Email</label><input id="email" type="email" autoComplete="username" {...register('email')} ref={(element) => { register('email').ref(element); emailRef.current = element; }} className="w-full rounded-lg border border-slate-300 px-3.5 py-3 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100" />{errors.email && <p className="mt-1 text-sm text-red-700">{errors.email.message}</p>}</div>
+          <div><label htmlFor="email" className="mb-1.5 block text-sm font-medium text-slate-700">Email</label><input id="email" type="text" inputMode="email" autoComplete="username" {...register('email')} ref={(element) => { register('email').ref(element); emailRef.current = element; }} className="w-full rounded-lg border border-slate-300 px-3.5 py-3 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100" />{errors.email && <p className="mt-1 text-sm text-red-700">{errors.email.message}</p>}</div>
           <div><label htmlFor="password" className="mb-1.5 block text-sm font-medium text-slate-700">Mật khẩu</label><div className="relative"><input id="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" {...register('password')} className="w-full rounded-lg border border-slate-300 px-3.5 py-3 pr-12 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100" /><button type="button" aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} onClick={() => setShowPassword(!showPassword)} className="absolute inset-y-0 right-3 text-slate-500">{showPassword ? <EyeOff size={19} /> : <Eye size={19} />}</button></div>{errors.password && <p className="mt-1 text-sm text-red-700">{errors.password.message}</p>}</div>
           <button disabled={isSubmitting} className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 py-3 font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">{isSubmitting && <LoaderCircle className="animate-spin" size={18} />}{isSubmitting ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
         </form>

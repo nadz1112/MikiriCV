@@ -30,7 +30,8 @@ router.post('/export', requireRole('ENTERPRISE'), async (req, res, next) => {
     const body = z.object({ jobId: z.string().min(1), candidateIds: z.array(z.string().min(1)).min(1).max(300), format: z.enum(['excel', 'print']) }).parse(req.body);
     const report = await exportComparison(req.user!.id, body.jobId, body.candidateIds, body.format);
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Content-Disposition', `attachment; filename="candidate-comparison.${body.format === 'excel' ? 'xlsx' : 'html'}"`);
+    const disposition = body.format === 'excel' ? 'attachment' : 'inline';
+    res.setHeader('Content-Disposition', `${disposition}; filename="candidate-comparison.${body.format === 'excel' ? 'xlsx' : 'html'}"`);
     res.type(body.format === 'excel' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/html').send(report);
   } catch (error) { next(error); }
 });

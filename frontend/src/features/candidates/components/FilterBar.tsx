@@ -5,9 +5,27 @@ import { useCandidateFeatureStore } from '../store/candidateStore';
 import { useAuthStore } from '../../auth/authStore';
 import { httpClient } from '../../../shared/api/httpClient';
 
-const POPULAR_SKILLS = ['React', 'Node.js', 'TypeScript', 'PostgreSQL', 'Docker', 'Python', 'Tailwind'];
+const FALLBACK_POPULAR_SKILLS = [
+  'Microsoft Excel',
+  'Giao tiếp',
+  'Kế toán tổng hợp',
+  'Digital Marketing',
+  'Chăm sóc khách hàng',
+  'Tuyển dụng',
+  'React',
+  'Python',
+];
 
-export const FilterBar: React.FC = () => {
+function stripVietnamese(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .trim();
+}
+
+export const FilterBar: React.FC<{ refreshKey?: number }> = ({ refreshKey }) => {
   const isAdmin = useAuthStore((state) => state.user?.role === 'ADMIN');
   const [enterprises, setEnterprises] = useState<Array<{ id: string; fullName: string; companyName: string | null }>>([]);
   const [enterpriseError, setEnterpriseError] = useState('');
@@ -24,6 +42,7 @@ export const FilterBar: React.FC = () => {
   } = useCandidateFeatureStore();
 
   const [availableSkills, setAvailableSkills] = useState<string[]>([]);
+  const [popularSkills, setPopularSkills] = useState<string[]>(FALLBACK_POPULAR_SKILLS);
   const [skillSearch, setSkillSearch] = useState('');
   const [isSkillDropdownOpen, setIsSkillDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -71,22 +90,31 @@ export const FilterBar: React.FC = () => {
     return () => clearTimeout(timer);
   }, [localSearch, filter.search, setSearch]);
 
-  // Load canonical skills for dropdown
+  // Load tenant-scoped skill catalog & dynamic popular skills
   useEffect(() => {
     let mounted = true;
     async function loadSkills() {
       try {
-        const skills = await candidateApi.getSkills();
-        if (mounted) setAvailableSkills(skills);
+        if (typeof candidateApi.getSkillCatalog === 'function') {
+          const catalog = await candidateApi.getSkillCatalog(filter.enterpriseId);
+          if (!mounted) return;
+          setAvailableSkills(catalog.skills);
+          setPopularSkills(catalog.popular.length > 0 ? catalog.popular : FALLBACK_POPULAR_SKILLS);
+        } else {
+          const skills = await candidateApi.getSkills(filter.enterpriseId);
+          if (!mounted) return;
+          setAvailableSkills(skills);
+          setPopularSkills(skills.length > 0 ? skills.slice(0, 8) : FALLBACK_POPULAR_SKILLS);
+        }
       } catch {
-        // Fallback: silently fail or handled by interceptor
+        // Fallback: keep existing suggestions if skill catalog fails to load
       }
     }
     void loadSkills();
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [filter.enterpriseId, refreshKey]);
 
   // Click outside to close dropdown
   useEffect(() => {
@@ -100,8 +128,9 @@ export const FilterBar: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [skillSearch, filter.skills, toggleSkill]);
 
+  const normalizedSkillQuery = stripVietnamese(skillSearch);
   const filteredSkills = availableSkills.filter((s) =>
-    s.toLowerCase().includes(skillSearch.toLowerCase())
+    stripVietnamese(s).includes(normalizedSkillQuery),
   );
 
   const handleAddCustomSkill = (skillToAdd: string) => {
@@ -343,7 +372,7 @@ export const FilterBar: React.FC = () => {
       {/* Gợi ý kỹ năng phổ biến */}
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 text-xs">
         <span className="text-[11px] font-medium text-slate-400">Gợi ý kỹ năng:</span>
-        {POPULAR_SKILLS.map((skill) => {
+        {popularSkills.map((skill) => {
           const isSelected = filter.skills.includes(skill);
           return (
             <button

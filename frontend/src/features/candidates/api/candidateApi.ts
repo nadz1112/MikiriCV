@@ -97,9 +97,29 @@ export const candidateApi = {
     return res.data;
   },
 
-  getSkills: async (): Promise<string[]> => {
-    const res = await httpClient.get<{ success: boolean; data: string[] }>('/skills');
+  getSkills: async (enterpriseId?: string): Promise<string[]> => {
+    const res = await httpClient.get<{ success: boolean; data: string[] }>('/skills', {
+      params: enterpriseId ? { enterpriseId } : undefined,
+    });
     return res.data.data;
+  },
+
+  getSkillCatalog: async (
+    enterpriseId?: string,
+  ): Promise<{ skills: string[]; popular: string[]; tenantSkillsCount: number }> => {
+    const res = await httpClient.get<{
+      success: boolean;
+      data: string[];
+      popular?: string[];
+      tenantSkillsCount?: number;
+    }>('/skills', {
+      params: enterpriseId ? { enterpriseId } : undefined,
+    });
+    return {
+      skills: res.data.data ?? [],
+      popular: res.data.popular ?? res.data.data?.slice(0, 8) ?? [],
+      tenantSkillsCount: res.data.tenantSkillsCount ?? 0,
+    };
   },
 
   reextract: async (id: string): Promise<{ success: boolean; message?: string; data: Candidate }> => {
@@ -109,6 +129,17 @@ export const candidateApi = {
 
   delete: async (id: string): Promise<{ success: boolean; message: string }> => {
     const res = await httpClient.delete<{ success: boolean; message: string }>(`/candidates/${id}`);
+    return res.data;
+  },
+
+  bulkDelete: async (
+    candidateIds: string[],
+  ): Promise<{ success: boolean; message: string; data: { deletedCount: number; deletedIds: string[] } }> => {
+    const res = await httpClient.post<{
+      success: boolean;
+      message: string;
+      data: { deletedCount: number; deletedIds: string[] };
+    }>('/candidates/bulk-delete', { candidateIds });
     return res.data;
   },
 };

@@ -38,6 +38,7 @@ export const MatchingPage: React.FC = () => {
     isCancellingJob,
     insightCandidate,
     insightMatchResult,
+    insightSection,
     candidateToDelete,
     isDeleting,
     setSelectedJobId,
@@ -51,6 +52,7 @@ export const MatchingPage: React.FC = () => {
     handleRunMatching,
     handleCancelJob,
     handleRetryFailedItems,
+    handleResumeCancelledItems,
     dismissActiveJob,
     handleOpenInsight,
     handleCloseInsight,
@@ -60,6 +62,12 @@ export const MatchingPage: React.FC = () => {
   const { subscription, fetchSubscription, refreshBalance } = useSubscriptionStore();
   const isOnline = useNetworkStore((state) => state.isOnline);
   const prevRunning = useRef(false);
+
+  useEffect(() => {
+    if (navState?.selectedCandidateIds?.length || navState?.jobId) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    }
+  }, [navState]);
 
   useEffect(() => {
     if (isOnline) {
@@ -139,6 +147,7 @@ export const MatchingPage: React.FC = () => {
           isRetrying={isRunning}
           onCancel={() => void handleCancelJob()}
           onRetryFailed={() => void handleRetryFailedItems()}
+          onResumeCancelled={() => void handleResumeCancelledItems()}
           onDismiss={dismissActiveJob}
         />
       )}
@@ -150,7 +159,7 @@ export const MatchingPage: React.FC = () => {
         jobTitle={selectedJob?.title}
         results={matchingResults}
         isLoading={isLoadingLeaderboard}
-        onOpenInsight={(result) => void handleOpenInsight(result)}
+        onOpenInsight={(result, section) => void handleOpenInsight(result, section)}
       />
 
       {/* Modal xác nhận chạy AI Matching (Luồng 4.1.3d) */}
@@ -172,6 +181,7 @@ export const MatchingPage: React.FC = () => {
         matchResult={insightMatchResult}
         jobTitle={selectedJob?.title}
         plan={subscription?.name}
+        initialSection={insightSection}
         onDeleteRequest={(candidate) => setCandidateToDelete(candidate)}
       />
 

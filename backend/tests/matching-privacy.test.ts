@@ -80,6 +80,36 @@ describe('matching privacy and integrity', () => {
     expect(mocks.prisma.candidate.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: ['cv'] }, ownerId: 'owner' } }));
   });
 
+  it('preserves clean non-IT and custom skills in cv_profile while still stripping PII', async () => {
+    mocks.prisma.jobDescription.findFirst.mockResolvedValue({
+      id: 'jd-acc',
+      title: 'Kế toán tổng hợp',
+      requiredSkills: ['Kế toán tổng hợp', 'MISA', 'Đối chiếu công nợ'],
+      minExperience: 2,
+      description: 'Quản lý sổ sách kế toán và kê khai thuế',
+    });
+    mocks.prisma.candidate.findMany.mockResolvedValue([{
+      id: 'cv-acc',
+      fullName: 'Trần Văn Nam',
+      email: 'nam.tran@example.com',
+      phone: '0912345678',
+      rawText: 'Trần Văn Nam\nKế toán tổng hợp 3 năm kinh nghiệm sử dụng MISA và Đối chiếu công nợ.',
+      fileName: 'Tran Van Nam.pdf',
+      pageCount: 1,
+      skills: ['Kế toán tổng hợp', 'MISA', 'Đối chiếu công nợ', 'Trần Văn Nam', 'nam.tran@example.com'],
+      yearsOfExperience: 3,
+      extractionStatus: 'SUCCESS',
+    }]);
+
+    await matchingService.runMatching({ jobDescriptionId: 'jd-acc', candidateIds: ['cv-acc'] }, 'owner');
+    const prompt = mocks.generateContent.mock.calls[0][0].contents[0].parts[0].text;
+    expect(prompt).toContain('"Kế toán tổng hợp"');
+    expect(prompt).toContain('"MISA"');
+    expect(prompt).toContain('"Đối chiếu công nợ"');
+    expect(prompt).not.toContain('Trần Văn Nam');
+    expect(prompt).not.toContain('nam.tran@example.com');
+  });
+
   it('redacts PII patterns if they are accidentally present in JD text', async () => {
     mocks.prisma.jobDescription.findFirst.mockResolvedValue({
       id: 'jd',

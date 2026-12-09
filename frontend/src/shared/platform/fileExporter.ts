@@ -30,6 +30,22 @@ export async function exportComparisonReport(options: {
   if (printWindow) printWindow.opener = null;
 
   try {
+    if (isPrint && !native && printWindow) {
+      const response = await api.post<string>(
+        '/matching/export',
+        { jobId, candidateIds, format },
+        { responseType: 'text' },
+      );
+      printWindow.document.open();
+      printWindow.document.write(String(response.data));
+      printWindow.document.close();
+      window.setTimeout(() => {
+        printWindow.focus();
+        printWindow.print();
+      }, 250);
+      return;
+    }
+
     const response = await api.post(
       '/matching/export',
       { jobId, candidateIds, format },

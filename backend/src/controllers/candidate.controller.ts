@@ -64,6 +64,16 @@ export class CandidateController {
     }
   }
 
+  async bulkDeleteCandidates(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const body = req.body as { candidateIds: string[] };
+      const result = await candidateService.bulkDeleteCandidates(body.candidateIds, req.user!);
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async reextractCandidate(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const candidate = await candidateService.reextract(req.params.id, req.user!);

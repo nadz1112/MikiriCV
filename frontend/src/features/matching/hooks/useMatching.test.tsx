@@ -149,3 +149,60 @@ it('creates an async job when multiple candidates are selected and supports canc
   await act(async () => { await result.current.handleRetryFailedItems(); });
   expect(mocks.createJob).toHaveBeenLastCalledWith('jd', ['cv1']);
 });
+
+it('resumes cancelled JOB_CANCELLED items cleanly', async () => {
+  useMatchingFeatureStore.setState({ selectedJobId: 'jd', selectedCandidateIds: ['cv1', 'cv2'], isConfirmModalOpen: true });
+  mocks.getAll.mockResolvedValue([
+    { id: 'cv1', extractionStatus: 'SUCCESS' },
+    { id: 'cv2', extractionStatus: 'SUCCESS' },
+  ]);
+  mocks.createJob.mockResolvedValue({
+    success: true,
+    data: {
+      id: 'job-1',
+      jobDescriptionId: 'jd',
+      status: 'QUEUED',
+      total: 2,
+      processed: 0,
+      failed: 0,
+      cancelRequested: false,
+      errorMessage: null,
+      createdAt: '2026-11-24T00:00:00Z',
+      startedAt: null,
+      finishedAt: null,
+      items: [
+        { id: 'i1', candidateId: 'cv1', candidateName: 'An', status: 'PENDING', attempts: 0, errorCode: null, errorMessage: null, finishedAt: null },
+        { id: 'i2', candidateId: 'cv2', candidateName: 'Binh', status: 'PENDING', attempts: 0, errorCode: null, errorMessage: null, finishedAt: null },
+      ],
+    },
+  });
+  mocks.cancelJob.mockResolvedValue({
+    success: true,
+    data: {
+      id: 'job-1',
+      jobDescriptionId: 'jd',
+      status: 'CANCELLED',
+      total: 2,
+      processed: 2,
+      failed: 1,
+      cancelRequested: true,
+      errorMessage: null,
+      createdAt: '2026-11-24T00:00:00Z',
+      startedAt: null,
+      finishedAt: '2026-11-24T00:00:02Z',
+      items: [
+        { id: 'i1', candidateId: 'cv1', candidateName: 'An', status: 'FAILED', attempts: 1, errorCode: 'AI_RATE_LIMIT', errorMessage: 'Quá tải', finishedAt: null },
+        { id: 'i2', candidateId: 'cv2', candidateName: 'Binh', status: 'SKIPPED', attempts: 0, errorCode: 'JOB_CANCELLED', errorMessage: 'Đã hủy', finishedAt: null },
+      ],
+    },
+  });
+
+  const { result } = renderHook(() => useMatching());
+  await act(async () => { await result.current.handleRunMatching(); });
+  await act(async () => { await result.current.handleCancelJob(); });
+
+  mocks.run.mockResolvedValueOnce({ success: true, data: [] });
+  await act(async () => { await result.current.handleResumeCancelledItems(); });
+  expect(mocks.run).toHaveBeenCalledWith('jd', ['cv2']);
+  expect(result.current.activeJob).toBeNull();
+});

@@ -9,9 +9,14 @@ import { evaluateCandidateWithAi } from './evaluate-candidate.js';
 export class MatchingJobRunner extends EventEmitter {
   private running = false;
   private readonly queue: string[] = [];
+  private readonly activeControllers = new Map<string, AbortController>();
 
   constructor(private readonly aiProvider: AIMatchingProvider = geminiMatchingProvider) {
     super();
+  }
+
+  requestAbort(jobId: string): void {
+    this.activeControllers.get(jobId)?.abort();
   }
 
   private async refundIfReserved(
@@ -81,6 +86,8 @@ export class MatchingJobRunner extends EventEmitter {
     });
     this.emit('progress', { jobId });
 
+    const controller = new AbortController();
+    this.activeControllers.set(jobId, controller);
     let currentJobMeta: { companyId?: string | null; quotaMonth?: Date | null } = initialJob;
     try {
       while (true) {
@@ -93,7 +100,7 @@ export class MatchingJobRunner extends EventEmitter {
         if (!job) return;
         currentJobMeta = job;
 
-        if (job.cancelRequested) {
+        if (job.cancelRequested || controller.signal.aborted) {
           await this.finalizeCancelledJob(jobId, job);
           return;
         }
@@ -152,7 +159,7 @@ export class MatchingJobRunner extends EventEmitter {
 
             try {
               const plan = job.planName === 'FREE' || job.planName === 'PLUS' ? job.planName : undefined;
-              await evaluateCandidateWithAi(job.jobDescription, item.candidate, this.aiProvider, job.ownerId, plan, job.companyId ?? null, `item:${item.id}`);
+              await evaluateCandidateWithAi(job.jobDescription, item.candidate, this.aiProvider, job.ownerId, plan, job.companyId ?? null, `item:${item.id}`, { signal: controller.signal });
               await prisma.matchingJobItem.update({
                 where: { id: item.id },
                 data: {
@@ -169,6 +176,24 @@ export class MatchingJobRunner extends EventEmitter {
               });
             } catch (err) {
               const failure = toAiError(err);
+              if (failure.code === 'JOB_CANCELLED' || controller.signal.aborted) {
+                await prisma.matchingJobItem.update({
+                  where: { id: item.id },
+                  data: {
+                    status: 'SKIPPED',
+                    attempts: item.attempts + 1,
+                    errorCode: 'JOB_CANCELLED',
+                    errorMessage: 'Đã hủy theo yêu cầu',
+                    finishedAt: new Date(),
+                  },
+                });
+                await prisma.matchingJob.update({
+                  where: { id: jobId },
+                  data: { processed: { increment: 1 } },
+                });
+                await this.refundIfReserved(job, 1);
+                return;
+              }
               await prisma.matchingJobItem.update({
                 where: { id: item.id },
                 data: {
@@ -193,7 +218,7 @@ export class MatchingJobRunner extends EventEmitter {
 
         this.emit('progress', { jobId });
 
-        if (env.NODE_ENV !== 'test' && env.MATCH_BATCH_DELAY_MS > 0) {
+        if (!controller.signal.aborted && env.NODE_ENV !== 'test' && env.MATCH_BATCH_DELAY_MS > 0) {
           await new Promise((resolve) => setTimeout(resolve, env.MATCH_BATCH_DELAY_MS));
         }
       }
@@ -219,6 +244,8 @@ export class MatchingJobRunner extends EventEmitter {
       });
       await this.refundIfReserved(currentJobMeta, skipped.count);
       this.emit('progress', { jobId });
+    } finally {
+      this.activeControllers.delete(jobId);
     }
   }
 

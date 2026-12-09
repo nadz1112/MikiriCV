@@ -2,7 +2,7 @@
 
 **CVMikiri** là ứng dụng full-stack **Web + PWA + Mobile (Android APK / Capacitor)** hỗ trợ bộ phận tuyển dụng và quản trị viên kiểm tra, sàng lọc và đánh giá mức độ phù hợp của CV theo Job Description (JD) bằng quy trình 2 tầng:
 
-1. **Tầng 1 (Rule-based Screening — $0, <100ms):** Tự động đọc PDF/DOCX (`pdf-parse`, `mammoth`), bóc tách thông tin liên hệ, học vấn, số năm kinh nghiệm, chuẩn hóa kỹ năng qua `SkillNormalizer` và lọc tức thời tiếng Việt có/không dấu (`normalizeForSearch()`).
+1. **Tầng 1 (Rule-based Screening — $0, <100ms):** Tự động đọc PDF/DOCX (`pdf-parse`, `mammoth`), bóc tách thông tin liên hệ, học vấn, số năm kinh nghiệm, chuẩn hóa kỹ năng đa ngành nghề (CNTT, Tài chính – Kế toán, Nhân sự, Marketing, Logistics, Giáo dục...) qua `SkillNormalizer`, hỗ trợ xóa hàng loạt hồ sơ và lọc tức thời tiếng Việt có/không dấu (`normalizeForSearch()`).
 2. **Tầng 2 (AI Matching chuẩn CVTest với Google Gemini `gemini-3.6-flash`):** Chấm điểm 0–100 dựa trên 6 nhóm tiêu chí có trọng số tùy chỉnh (gói `PLUS`), đối chiếu từng yêu cầu bắt buộc/ưu tiên của JD kèm **trích dẫn bằng chứng (`evidence`)**, phát hiện điểm cần xác minh (`Red flags`), đánh giá tiềm năng phát triển, gợi ý câu hỏi phỏng vấn và xuất báo cáo Excel/PDF.
 
 ---

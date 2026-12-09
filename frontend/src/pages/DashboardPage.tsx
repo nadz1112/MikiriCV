@@ -13,7 +13,7 @@ import {
   Eye,
   Trash2,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { jobApi } from '../services/jobApi';
 import { candidateApi } from '../services/candidateApi';
 import { matchingApi } from '../services/matchingApi';
@@ -31,14 +31,25 @@ import { offlineDb } from '../shared/offline/offlineDb';
 import { isNetworkOfflineError } from '../shared/platform/runtime';
 import toast from 'react-hot-toast';
 
+const DASHBOARD_JOB_STORAGE_KEY = 'mikiricv:dashboard-job-id';
+
 export const DashboardPage: React.FC = () => {
   const { user } = useSafeAuth();
   const isMobile = useIsMobileViewport();
   const isOnline = useNetworkStore((state) => state.isOnline);
+  const [searchParams, setSearchParams] = useSearchParams();
   // Global Data State
   const [jobs, setJobs] = useState<JobDescription[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
-  const [selectedJobId, setSelectedJobId] = useState<string>('');
+  const [selectedJobId, setSelectedJobId] = useState<string>(() => {
+    const fromUrl = searchParams.get('jobId');
+    if (fromUrl) return fromUrl;
+    try {
+      return window.sessionStorage.getItem(DASHBOARD_JOB_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
   const [selectedJobLeaderboard, setSelectedJobLeaderboard] = useState<MatchResult[]>([]);
   const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null);
   const [currentJobStats, setCurrentJobStats] = useState<JobStats | null>(null);
@@ -49,10 +60,15 @@ export const DashboardPage: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<'leaderboard' | 'allCandidates'>('leaderboard');
   const [candidateSearchQuery, setCandidateSearchQuery] = useState('');
+  const [allCandidatesPage, setAllCandidatesPage] = useState(1);
+  const [allCandidatesPageSize, setAllCandidatesPageSize] = useState(20);
+  const [expandedMatchSkillIds, setExpandedMatchSkillIds] = useState<Set<string>>(new Set());
+  const [expandedDirectorySkillIds, setExpandedDirectorySkillIds] = useState<Set<string>>(new Set());
 
   // Drawer & Modal State
   const [selectedCandidateForDrawer, setSelectedCandidateForDrawer] = useState<Candidate | null>(null);
   const [selectedMatchForDrawer, setSelectedMatchForDrawer] = useState<MatchResult | null>(null);
+  const [drawerSection, setDrawerSection] = useState<'overview' | 'score' | 'skills'>('overview');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const [candidateToDelete, setCandidateToDelete] = useState<Candidate | null>(null);
@@ -83,11 +99,24 @@ export const DashboardPage: React.FC = () => {
         }
       }
 
-      // Mặc định chọn JD đầu tiên nếu có
-      if (jobsData.length > 0 && !selectedJobId) {
-        const firstJobId = jobsData[0].id;
-        setSelectedJobId(firstJobId);
-        void loadJobLeaderboard(firstJobId);
+      if (jobsData.length > 0) {
+        let savedJobId = selectedJobId;
+        if (!savedJobId) {
+          try {
+            savedJobId = window.sessionStorage.getItem(DASHBOARD_JOB_STORAGE_KEY) || '';
+          } catch {
+            savedJobId = '';
+          }
+        }
+        const matchedJob = jobsData.find((j) => j.id === savedJobId);
+        const targetJobId = matchedJob ? matchedJob.id : jobsData[0].id;
+        setSelectedJobId(targetJobId);
+        try {
+          window.sessionStorage.setItem(DASHBOARD_JOB_STORAGE_KEY, targetJobId);
+        } catch {
+          // Ignore storage error
+        }
+        void loadJobLeaderboard(targetJobId);
       }
     } catch (err) {
       if (isNetworkOfflineError(err) && user?.id) {
@@ -100,9 +129,11 @@ export const DashboardPage: React.FC = () => {
         setJobs(jobsList);
         setCandidates((cachedCandidates?.items ?? []) as unknown as Candidate[]);
         if (cachedStats?.stats) setDashboardStats(cachedStats.stats);
-        if (jobsList.length > 0 && !selectedJobId) {
-          setSelectedJobId(jobsList[0].id);
-          void loadJobLeaderboard(jobsList[0].id);
+        if (jobsList.length > 0) {
+          const matchedJob = jobsList.find((j) => j.id === selectedJobId);
+          const targetJobId = matchedJob ? matchedJob.id : jobsList[0].id;
+          setSelectedJobId(targetJobId);
+          void loadJobLeaderboard(targetJobId);
         }
       } else {
         console.error('Lỗi khi tải dữ liệu dashboard:', err);
@@ -165,6 +196,18 @@ export const DashboardPage: React.FC = () => {
 
   const handleSelectJob = (jobId: string) => {
     setSelectedJobId(jobId);
+    try {
+      if (jobId) window.sessionStorage.setItem(DASHBOARD_JOB_STORAGE_KEY, jobId);
+      else window.sessionStorage.removeItem(DASHBOARD_JOB_STORAGE_KEY);
+    } catch {
+      // Ignore storage error
+    }
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (jobId) next.set('jobId', jobId);
+      else next.delete('jobId');
+      return next;
+    }, { replace: true });
     loadJobLeaderboard(jobId);
   };
 
@@ -230,8 +273,37 @@ export const DashboardPage: React.FC = () => {
     );
   }, [candidates, candidateSearchQuery]);
 
+  const allCandidatesTotalPages = Math.max(1, Math.ceil(filteredCandidates.length / allCandidatesPageSize));
+  const paginatedCandidates = useMemo(() => {
+    const safePage = Math.min(allCandidatesPage, allCandidatesTotalPages);
+    const start = (safePage - 1) * allCandidatesPageSize;
+    return filteredCandidates.slice(start, start + allCandidatesPageSize);
+  }, [filteredCandidates, allCandidatesPage, allCandidatesPageSize, allCandidatesTotalPages]);
+
+  const toggleMatchSkillsExpand = (id: string) => {
+    setExpandedMatchSkillIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleDirectorySkillsExpand = (id: string) => {
+    setExpandedDirectorySkillIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   // Mở Drawer AI Insight
-  const handleOpenInsight = async (matchResult: MatchResult) => {
+  const handleOpenInsight = async (
+    matchResult: MatchResult,
+    section: 'overview' | 'score' | 'skills' = 'overview',
+  ) => {
+    setDrawerSection(section);
     setSelectedMatchForDrawer(matchResult);
 
     // Ưu tiên nạp candidate chi tiết kèm matchResults qua API để có thông tin đầy đủ nhất
@@ -257,6 +329,7 @@ export const DashboardPage: React.FC = () => {
   const handleOpenCandidateDetails = (candidate: Candidate) => {
     // Tìm matchResult tương ứng với JD đang chọn nếu có
     const match = selectedJobLeaderboard.find((m) => m.candidateId === candidate.id) || null;
+    setDrawerSection('overview');
     setSelectedCandidateForDrawer(candidate);
     setSelectedMatchForDrawer(match);
     setIsDrawerOpen(true);
@@ -584,27 +657,27 @@ export const DashboardPage: React.FC = () => {
             ) : (
               <>
                 {/* Job Context Overview Badge */}
-                <div className="p-4 rounded-2xl bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs uppercase tracking-wider text-blue-400 font-bold">
+                <div className="p-5 rounded-2xl bg-gradient-to-r from-blue-50/90 via-white to-indigo-50/70 border border-blue-200/80 text-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs uppercase tracking-wider text-blue-700 font-bold">
                         Bảng xếp hạng chi tiết
                       </span>
-                      <span className="text-xs bg-slate-800 text-slate-300 px-2 py-0.5 rounded-md">
+                      <span className="text-xs bg-blue-100/80 text-blue-800 border border-blue-200/70 px-2.5 py-0.5 rounded-full font-semibold">
                         {currentJob.minExperience} năm KN tối thiểu
                       </span>
                     </div>
-                    <h2 className="text-xl font-extrabold text-white">
+                    <h2 className="text-xl font-extrabold text-slate-900">
                       {currentJob.title}
                     </h2>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-slate-400">Kỹ năng yêu cầu:</span>
+                    <span className="text-xs font-medium text-slate-500">Kỹ năng yêu cầu:</span>
                     {currentJob.requiredSkills.map((skill, idx) => (
                       <span
                         key={idx}
-                        className="text-xs px-2.5 py-1 bg-slate-800 text-blue-300 border border-slate-700 rounded-lg font-medium"
+                        className="text-xs px-2.5 py-1 bg-white text-blue-700 border border-blue-200 rounded-lg font-medium shadow-2xs"
                       >
                         {skill}
                       </span>
@@ -640,6 +713,7 @@ export const DashboardPage: React.FC = () => {
                       />
                       <Link
                         to="/matching"
+                        state={{ jobId: selectedJobId }}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-xl text-xs font-semibold transition"
                       >
                         <Sparkles className="w-3.5 h-3.5 text-blue-600" />
@@ -663,6 +737,7 @@ export const DashboardPage: React.FC = () => {
                       <div className="pt-2">
                         <Link
                           to="/matching"
+                          state={{ jobId: selectedJobId }}
                           className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold shadow-sm hover:bg-blue-700 transition"
                         >
                           Chạy AI Matching ngay
@@ -673,10 +748,15 @@ export const DashboardPage: React.FC = () => {
                     <div className="divide-y divide-slate-100">
                       {selectedJobLeaderboard.map((item, idx) => {
                         const cand = item.candidate;
+                        const skillsExpanded = expandedMatchSkillIds.has(item.id);
+                        const matchedList = skillsExpanded ? (item.matchedSkills || []) : (item.matchedSkills || []).slice(0, 3);
+                        const missingList = skillsExpanded ? (item.missingSkills || []) : (item.missingSkills || []).slice(0, 2);
+                        const hasHiddenSkills =
+                          (item.matchedSkills?.length || 0) > 3 || (item.missingSkills?.length || 0) > 2;
                         return (
                           <div
                             key={item.id}
-                            onClick={() => void handleOpenInsight(item)}
+                            onClick={() => void handleOpenInsight(item, 'overview')}
                             className="space-y-2.5 p-4 transition active:bg-blue-50/40"
                           >
                             <div className="flex items-start justify-between gap-2">
@@ -691,11 +771,54 @@ export const DashboardPage: React.FC = () => {
                                   </div>
                                 </div>
                               </div>
-                              {renderScoreBadge(item.score)}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleOpenInsight(item, 'score');
+                                }}
+                                className="shrink-0 rounded-full transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-blue-400"
+                                title="Xem chi tiết điểm số & 6 nhóm tiêu chí"
+                              >
+                                {renderScoreBadge(item.score)}
+                              </button>
                             </div>
+                            {(matchedList.length > 0 || missingList.length > 0) && (
+                              <div className="flex flex-wrap items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                                {matchedList.map((s, sIdx) => (
+                                  <button
+                                    key={`m-${sIdx}`}
+                                    type="button"
+                                    onClick={() => void handleOpenInsight(item, 'skills')}
+                                    className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[11px] font-medium"
+                                  >
+                                    ✓ {s}
+                                  </button>
+                                ))}
+                                {missingList.map((s, sIdx) => (
+                                  <button
+                                    key={`x-${sIdx}`}
+                                    type="button"
+                                    onClick={() => void handleOpenInsight(item, 'skills')}
+                                    className="px-1.5 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded text-[11px] font-medium"
+                                  >
+                                    ✕ {s}
+                                  </button>
+                                ))}
+                                {hasHiddenSkills && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleMatchSkillsExpand(item.id)}
+                                    className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700"
+                                  >
+                                    {skillsExpanded ? 'Thu gọn' : '+'}
+                                  </button>
+                                )}
+                              </div>
+                            )}
                             <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
                               <button
-                                onClick={() => void handleOpenInsight(item)}
+                                onClick={() => void handleOpenInsight(item, 'overview')}
                                 className="inline-flex min-h-[36px] items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-xs font-semibold"
                               >
                                 <Eye className="w-3.5 h-3.5" />
@@ -732,11 +855,16 @@ export const DashboardPage: React.FC = () => {
                         <tbody className="divide-y divide-slate-100 font-normal">
                           {selectedJobLeaderboard.map((item, idx) => {
                             const cand = item.candidate;
+                            const skillsExpanded = expandedMatchSkillIds.has(item.id);
+                            const matchedList = skillsExpanded ? (item.matchedSkills || []) : (item.matchedSkills || []).slice(0, 3);
+                            const missingList = skillsExpanded ? (item.missingSkills || []) : (item.missingSkills || []).slice(0, 2);
+                            const hasHiddenSkills =
+                              (item.matchedSkills?.length || 0) > 3 || (item.missingSkills?.length || 0) > 2;
                             return (
                               <tr
                                 key={item.id}
                                 className="hover:bg-blue-50/40 transition-colors group cursor-pointer"
-                                onClick={() => handleOpenInsight(item)}
+                                onClick={() => void handleOpenInsight(item, 'overview')}
                               >
                                 {/* Rank */}
                                 <td className="py-4 px-4 text-center">
@@ -770,41 +898,63 @@ export const DashboardPage: React.FC = () => {
                                 </td>
 
                                 {/* Matched & Missing Skills Summary */}
-                                <td className="py-4 px-4">
+                                <td className="py-4 px-4" onClick={(e) => e.stopPropagation()}>
                                   <div className="space-y-1.5 max-w-xs">
                                     {/* Matched skills */}
-                                    <div className="flex flex-wrap gap-1">
-                                      {item.matchedSkills && item.matchedSkills.length > 0 ? (
-                                        item.matchedSkills.slice(0, 3).map((s, sIdx) => (
-                                          <span
+                                    <div className="flex flex-wrap gap-1 items-center">
+                                      {matchedList.length > 0 ? (
+                                        matchedList.map((s, sIdx) => (
+                                          <button
                                             key={sIdx}
-                                            className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[11px] font-medium"
+                                            type="button"
+                                            onClick={() => void handleOpenInsight(item, 'skills')}
+                                            className="px-1.5 py-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[11px] font-medium transition cursor-pointer"
+                                            title="Mở phần Đối chiếu Năng lực"
                                           >
                                             ✓ {s}
-                                          </span>
+                                          </button>
                                         ))
                                       ) : (
                                         <span className="text-[11px] text-slate-400 italic">
                                           Không có
                                         </span>
                                       )}
-                                      {item.matchedSkills && item.matchedSkills.length > 3 && (
-                                        <span className="text-[10px] text-slate-400 self-center">
-                                          +{item.matchedSkills.length - 3}
-                                        </span>
+                                      {!skillsExpanded && hasHiddenSkills && (
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleMatchSkillsExpand(item.id)}
+                                          className="rounded bg-slate-200/80 hover:bg-slate-300 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 transition cursor-pointer"
+                                          title="Xem đầy đủ kỹ năng khớp/thiếu"
+                                        >
+                                          +
+                                          {Math.max(0, (item.matchedSkills?.length || 0) - 3) +
+                                            Math.max(0, (item.missingSkills?.length || 0) - 2)}
+                                        </button>
+                                      )}
+                                      {skillsExpanded && hasHiddenSkills && (
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleMatchSkillsExpand(item.id)}
+                                          className="rounded bg-slate-100 hover:bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 transition cursor-pointer"
+                                        >
+                                          Thu gọn
+                                        </button>
                                       )}
                                     </div>
 
                                     {/* Missing skills preview */}
-                                    {item.missingSkills && item.missingSkills.length > 0 && (
+                                    {missingList.length > 0 && (
                                       <div className="flex flex-wrap gap-1">
-                                        {item.missingSkills.slice(0, 2).map((s, sIdx) => (
-                                          <span
+                                        {missingList.map((s, sIdx) => (
+                                          <button
                                             key={sIdx}
-                                            className="px-1.5 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded text-[10px]"
+                                            type="button"
+                                            onClick={() => void handleOpenInsight(item, 'skills')}
+                                            className="px-1.5 py-0.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded text-[10px] transition cursor-pointer"
+                                            title="Mở phần Đối chiếu Năng lực"
                                           >
                                             ✕ {s}
-                                          </span>
+                                          </button>
                                         ))}
                                       </div>
                                     )}
@@ -812,8 +962,15 @@ export const DashboardPage: React.FC = () => {
                                 </td>
 
                                 {/* Score & Badge */}
-                                <td className="py-4 px-4 text-center">
-                                  {renderScoreBadge(item.score)}
+                                <td className="py-4 px-4 text-center" onClick={(e) => e.stopPropagation()}>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleOpenInsight(item, 'score')}
+                                    className="rounded-full transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-blue-400 cursor-pointer"
+                                    title="Xem chi tiết điểm số & 6 nhóm tiêu chí"
+                                  >
+                                    {renderScoreBadge(item.score)}
+                                  </button>
                                 </td>
 
                                 {/* Actions */}
@@ -823,9 +980,9 @@ export const DashboardPage: React.FC = () => {
                                     onClick={(e) => e.stopPropagation()}
                                   >
                                     <button
-                                      onClick={() => handleOpenInsight(item)}
+                                      onClick={() => void handleOpenInsight(item, 'overview')}
                                       className="inline-flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg text-xs font-semibold transition"
-                                      title="Xem AI Insight chi tiết"
+                                      title="Xem tổng quan ứng viên"
                                     >
                                       <Eye className="w-3.5 h-3.5" />
                                       <span>Chi tiết</span>
@@ -876,7 +1033,10 @@ export const DashboardPage: React.FC = () => {
                   type="text"
                   placeholder="Tìm theo tên, email, kỹ năng..."
                   value={candidateSearchQuery}
-                  onChange={(e) => setCandidateSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setCandidateSearchQuery(e.target.value);
+                    setAllCandidatesPage(1);
+                  }}
                   className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -886,53 +1046,68 @@ export const DashboardPage: React.FC = () => {
               <div className="p-12 text-center text-slate-400 text-sm">
                 Không tìm thấy ứng viên nào phù hợp với từ khóa "{candidateSearchQuery}".
               </div>
-            ) : isMobile ? (
-              <div className="divide-y divide-slate-100">
-                {filteredCandidates.map((cand) => (
-                  <div
-                    key={cand.id}
-                    onClick={() => handleOpenCandidateDetails(cand)}
-                    className="space-y-2 py-3.5 transition active:bg-slate-50"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="truncate font-bold text-slate-900">{cand.fullName}</div>
-                        <div className="text-xs text-slate-500">
-                          {cand.yearsOfExperience} năm KN {cand.email ? `· ${cand.email}` : ''}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          onClick={() => handleOpenCandidateDetails(cand)}
-                          className="min-h-[36px] px-3 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold"
-                        >
-                          Xem
-                        </button>
-                        <button
-                          disabled={!isOnline}
-                          onClick={() => handleRequestDelete(cand)}
-                          className="p-2 text-slate-400 hover:text-rose-600 rounded-lg disabled:opacity-40"
-                          title="Xóa ứng viên"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                    {cand.skills?.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {cand.skills.slice(0, 3).map((s, idx) => (
-                          <span key={idx} className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-xs">
-                            {s}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm text-slate-600">
+              <>
+                {isMobile ? (
+                  <div className="divide-y divide-slate-100">
+                    {paginatedCandidates.map((cand) => {
+                      const isSkillsExpanded = expandedDirectorySkillIds.has(cand.id);
+                      const visibleSkills = isSkillsExpanded ? cand.skills : (cand.skills || []).slice(0, 3);
+                      return (
+                        <div
+                          key={cand.id}
+                          onClick={() => handleOpenCandidateDetails(cand)}
+                          className="space-y-2 py-3.5 transition active:bg-slate-50"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="truncate font-bold text-slate-900">{cand.fullName}</div>
+                              <div className="text-xs text-slate-500">
+                                {cand.yearsOfExperience} năm KN {cand.email ? `· ${cand.email}` : ''}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                              <button
+                                onClick={() => handleOpenCandidateDetails(cand)}
+                                className="min-h-[36px] px-3 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold"
+                              >
+                                Xem
+                              </button>
+                              <button
+                                disabled={!isOnline}
+                                onClick={() => handleRequestDelete(cand)}
+                                className="p-2 text-slate-400 hover:text-rose-600 rounded-lg disabled:opacity-40"
+                                title="Xóa ứng viên"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                          {cand.skills?.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                              {visibleSkills.map((s, idx) => (
+                                <span key={idx} className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-xs">
+                                  {s}
+                                </span>
+                              ))}
+                              {cand.skills.length > 3 && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleDirectorySkillsExpand(cand.id)}
+                                  className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700"
+                                >
+                                  {isSkillsExpanded ? 'Thu gọn' : `+${cand.skills.length - 3}`}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm text-slate-600">
                   <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-400 font-semibold border-b border-slate-100">
                     <tr>
                       <th className="py-3 px-4">Họ và tên</th>
@@ -944,7 +1119,10 @@ export const DashboardPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-normal">
-                    {filteredCandidates.map((cand) => (
+                    {paginatedCandidates.map((cand) => {
+                      const isSkillsExpanded = expandedDirectorySkillIds.has(cand.id);
+                      const visibleSkills = isSkillsExpanded ? cand.skills : (cand.skills || []).slice(0, 4);
+                      return (
                       <tr
                         key={cand.id}
                         className="hover:bg-slate-50/70 transition-colors cursor-pointer"
@@ -963,10 +1141,10 @@ export const DashboardPage: React.FC = () => {
                           </span>{' '}
                           năm
                         </td>
-                        <td className="py-3.5 px-4">
-                          <div className="flex flex-wrap gap-1 max-w-xs">
-                            {cand.skills && cand.skills.length > 0 ? (
-                              cand.skills.slice(0, 4).map((s, idx) => (
+                        <td className="py-3.5 px-4" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex flex-wrap gap-1 max-w-xs items-center">
+                            {visibleSkills && visibleSkills.length > 0 ? (
+                              visibleSkills.map((s, idx) => (
                                 <span
                                   key={idx}
                                   className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-xs"
@@ -978,9 +1156,13 @@ export const DashboardPage: React.FC = () => {
                               <span className="text-xs text-slate-400 italic">Chưa có</span>
                             )}
                             {cand.skills && cand.skills.length > 4 && (
-                              <span className="text-[10px] text-slate-400 self-center">
-                                +{cand.skills.length - 4}
-                              </span>
+                              <button
+                                type="button"
+                                onClick={() => toggleDirectorySkillsExpand(cand.id)}
+                                className="rounded bg-slate-200/80 hover:bg-slate-300 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 transition cursor-pointer"
+                              >
+                                {isSkillsExpanded ? 'Thu gọn' : `+${cand.skills.length - 4}`}
+                              </button>
                             )}
                           </div>
                         </td>
@@ -1008,10 +1190,53 @@ export const DashboardPage: React.FC = () => {
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
+                  </div>
+                )}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                <div className="flex items-center gap-3">
+                  <span>
+                    Trang <strong className="text-slate-700">{Math.min(allCandidatesPage, allCandidatesTotalPages)}</strong> / {allCandidatesTotalPages} ({filteredCandidates.length} ứng viên)
+                  </span>
+                  <label className="inline-flex items-center gap-1.5">
+                    <span>Hiển thị:</span>
+                    <select
+                      value={allCandidatesPageSize}
+                      onChange={(e) => {
+                        setAllCandidatesPageSize(Number(e.target.value));
+                        setAllCandidatesPage(1);
+                      }}
+                      className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700"
+                    >
+                      <option value={10}>10</option>
+                      <option value={20}>20</option>
+                      <option value={50}>50</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={allCandidatesPage <= 1}
+                    onClick={() => setAllCandidatesPage((p) => Math.max(1, p - 1))}
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                  >
+                    Trước
+                  </button>
+                  <button
+                    type="button"
+                    disabled={allCandidatesPage >= allCandidatesTotalPages}
+                    onClick={() => setAllCandidatesPage((p) => Math.min(allCandidatesTotalPages, p + 1))}
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                  >
+                    Sau
+                  </button>
+                </div>
               </div>
+              </>
             )}
           </div>
         )}
@@ -1025,6 +1250,7 @@ export const DashboardPage: React.FC = () => {
         matchResult={selectedMatchForDrawer}
         jobTitle={currentJob?.title}
         plan={subscription?.name}
+        initialSection={drawerSection}
         onDeleteRequest={(cand) => {
           setIsDrawerOpen(false);
           handleRequestDelete(cand);

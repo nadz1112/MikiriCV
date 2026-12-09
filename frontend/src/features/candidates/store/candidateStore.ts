@@ -41,7 +41,7 @@ const defaultFilter: CandidateFilterState = {
   skillMode: 'any',
   minExp: 0,
   page: 1,
-  limit: 50,
+  limit: 20,
   sort: 'createdAt',
 };
 

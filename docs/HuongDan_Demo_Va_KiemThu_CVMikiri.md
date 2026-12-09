@@ -324,12 +324,12 @@ Thao tác với **`hr.main@mikiricv.vn`** (`PLUS`) để test đầy đủ và k
    - **Lọc theo kỹ năng:** Chọn `Java`, `Spring Boot` → chuyển đổi giữa chế độ **Có ít nhất 1 kỹ năng (`any`)** và **Đủ tất cả kỹ năng (`all`)** → quan sát kết quả thu hẹp chính xác.
    - **Lọc số năm kinh nghiệm tối thiểu:** Tăng lên `3` năm → chỉ giữ CV có ≥ 3 năm kinh nghiệm.
    - **Áp tiêu chí nhanh từ JD:** Ở góc trên phải, chọn `JD đang chọn: JD01 — Java Backend Developer` → bấm **Áp tiêu chí JD** → thanh lọc tự điền đúng kỹ năng & kinh nghiệm của JD01.
-   - **Lọc trạng thái trích xuất (`SUCCESS`/`WARNING`/`FAILED`), sắp xếp & phân trang**, sau đó bấm **Đặt lại bộ lọc**.
+   - **Lọc trạng thái trích xuất (`SUCCESS`/`WARNING`/`FAILED`), thu gọn/mở rộng thẻ kỹ năng (`+N` / `Thu gọn`), phân trang**, sau đó bấm **Đặt lại bộ lọc**.
 4. **Xem CV gốc bảo mật & Bảo vệ riêng tư:**
-   - Mở `CandidateInsightDrawer` của 1 ứng viên → bấm **Xem tệp CV gốc** → kiểm tra tải qua endpoint được xác thực `/api/candidates/:id/file` (trên các CV tự upload mới khi `STORAGE_DRIVER=local`, hoặc Cloudinary nếu có cấu hình).
+   - Mở `CandidateInsightDrawer` của 1 ứng viên (có thể kéo viền trái để đổi độ rộng drawer trên desktop, nhấp đúp để khôi phục) → bấm **Xem tệp CV gốc** → kiểm tra tải qua endpoint được xác thực `/api/candidates/:id/file` (trên các CV tự upload mới khi `STORAGE_DRIVER=local`, hoặc Cloudinary nếu có cấu hình).
    - Kiểm tra network tab (DevTools) cho `GET /api/candidates`: xác nhận response danh sách **không** chứa `rawText`, `searchText`, hay đường dẫn ổ đĩa `fileUrl`.
-5. **FloatingActionBar (Luồng chuyển tiếp sang AI Matching):**
-   - Tick chọn 2–3 ứng viên trên bảng → thanh hành động nổi **FloatingActionBar** xuất hiện ở đáy màn hình với số lượng đã chọn → bấm nút chuyển sang **AI Matching Studio** → tự động mang các ứng viên đã chọn sang `/matching`.
+5. **FloatingActionBar (Xóa hàng loạt & Chuyển tiếp sang AI Matching):**
+   - Tick chọn 2–3 ứng viên trên bảng (bao gồm cả hồ sơ `FAILED`) → thanh hành động nổi **FloatingActionBar** xuất hiện ở đáy màn hình với số lượng đã chọn → thử bấm **Xóa (N)** (bảo vệ bằng hộp thoại xác nhận, vô hiệu hóa khi ngoại tuyến) hoặc bấm **Chạy AI Matching** / **Chấm điểm (FREE)** để mang các ứng viên hợp lệ sang `/matching` (tự động chặn nếu toàn bộ hồ sơ chọn bị `FAILED`).
 
 ---
 
@@ -342,10 +342,10 @@ Thao tác với **`hr.main@mikiricv.vn`** (`PLUS`) để test đầy đủ và k
    - Chọn 2–3 CV (hoặc upload 1–2 CV mới rồi chọn) → bấm nút chạy AI Matching → Modal xác nhận hiển thị rõ tên JD, số CV đã chọn → bấm **Xác nhận chấm điểm**.
    - **Kỳ vọng:**
      - Nếu là chạy hàng loạt trên `PLUS`, xuất hiện **Tiến trình đánh giá hàng loạt (`MatchingJobProgressPanel`)** cập nhật tiến độ `processed/total` real-time.
-     - Có nút **Dừng đánh giá** (`CANCELLED`) khi đang chạy; nếu có item lỗi (ví dụ hết RPM/timeout) sẽ hiện trạng thái lỗi thật kèm nút **Thử lại các hồ sơ lỗi (`N`)** — **tuyệt đối không tự tạo điểm 0 giả**.
+     - Có nút **Dừng đánh giá** (`CANCELLED`) khi đang chạy; sau khi dừng sẽ hiện nút **Tiếp tục đánh giá (`K`)** cho các hồ sơ bị hủy giữa chừng (`JOB_CANCELLED`), và nếu có item lỗi (ví dụ hết RPM/timeout) sẽ hiện trạng thái lỗi thật kèm nút **Thử lại các hồ sơ lỗi (`N`)** — **tuyệt đối không tự tạo điểm 0 giả**.
      - Sau khi xong, chip **Token còn ...** trên Navbar tự động cập nhật giảm đúng số `input + output + thinking` token thực tế đã dùng.
 3. **Xem Báo cáo AI Insight chuẩn CVTest (`CandidateInsightDrawer` — Điểm nhấn nổi bật):**
-   - Bấm vào dòng kết quả của **Trần Minh Đức** ở `JD01`:
+   - Trên bảng kết quả, thử bấm trực tiếp vào **Badge điểm AI** hoặc **Thẻ kỹ năng khớp/thiếu** (kèm nút `+N` / `Thu gọn`) → Drawer tự cuộn & highlight đúng mục Điểm số hoặc Đối chiếu Năng lực; khi bấm dòng **Trần Minh Đức** ở `JD01`:
      - Phần đầu: Điểm tổng 0–100, Badge mức phù hợp, **Nhận xét phân tích từ Gemini AI**.
      - **Phân tích theo 6 nhóm tiêu chí**: hiển thị điểm từng nhóm (`score/maxScore`), badge trạng thái (`Đáp ứng tốt` / `Đáp ứng` / `Đáp ứng một phần` / `Thiếu bằng chứng` / `Chưa tìm thấy`), độ tin cậy (`Tin cậy cao/trung bình/thấp`), giải thích, và **trích dẫn bằng chứng (`evidence`)** chỉ rõ `source` + `section` + câu trích nguyên văn từ CV/JD.
      - **Điểm mạnh có bằng chứng** & **Điểm cần xác minh (gapsAndConcerns)**.
