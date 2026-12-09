@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$ApiBaseUrl = '',
   [bool]$DebugHttp = $true
 )
@@ -29,7 +29,7 @@ function Resolve-JdkHome {
       return $candidate
     }
   }
-  throw 'Không tìm thấy JDK 17 hoặc JDK 21. Vui lòng cài đặt JDK 17/21 hoặc đặt JAVA_HOME.'
+  throw 'JDK 17 or JDK 21 not found. Please install JDK 17/21 or set JAVA_HOME.'
 }
 
 function Resolve-AndroidSdk {
@@ -42,7 +42,7 @@ function Resolve-AndroidSdk {
   foreach ($candidate in $candidates) {
     return $candidate
   }
-  throw 'Không tìm thấy Android SDK. Vui lòng đặt ANDROID_HOME hoặc cài Android SDK tại %LOCALAPPDATA%\Android\Sdk.'
+  throw 'Android SDK not found. Please set ANDROID_HOME or install Android SDK at %LOCALAPPDATA%\Android\Sdk.'
 }
 
 $jdkHome = Resolve-JdkHome
@@ -65,15 +65,15 @@ Write-Host "CAP_DEBUG_HTTP=$env:CAP_DEBUG_HTTP"
 Push-Location $frontendDir
 try {
   npm run build
-  if ($LASTEXITCODE -ne 0) { throw 'npm run build thất bại.' }
+  if ($LASTEXITCODE -ne 0) { throw 'npm run build failed.' }
 
   if (-not (Test-Path $androidDir)) {
     npx cap add android
-    if ($LASTEXITCODE -ne 0) { throw 'npx cap add android thất bại.' }
+    if ($LASTEXITCODE -ne 0) { throw 'npx cap add android failed.' }
   }
 
   npx cap sync android
-  if ($LASTEXITCODE -ne 0) { throw 'npx cap sync android thất bại.' }
+  if ($LASTEXITCODE -ne 0) { throw 'npx cap sync android failed.' }
 
   if ($DebugHttp) {
     $debugManifestDir = Join-Path $androidDir 'app\src\debug'
@@ -90,14 +90,14 @@ try {
   Push-Location $androidDir
   try {
     & .\gradlew.bat assembleDebug
-    if ($LASTEXITCODE -ne 0) { throw 'Gradle assembleDebug thất bại.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Gradle assembleDebug failed.' }
   } finally {
     Pop-Location
   }
 
   $builtApk = Join-Path $androidDir 'app\build\outputs\apk\debug\app-debug.apk'
   if (-not (Test-Path $builtApk)) {
-    throw "Không tìm thấy file APK tại $builtApk"
+    throw "APK file not found at $builtApk"
   }
 
   New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
@@ -105,7 +105,7 @@ try {
   Copy-Item -Path $builtApk -Destination $targetApk -Force
 
   $sizeMb = [Math]::Round((Get-Item $targetApk).Length / 1MB, 2)
-  Write-Host "APK đã sẵn sàng: $targetApk ($sizeMb MB)"
+  Write-Host "APK ready: $targetApk ($sizeMb MB)"
 } finally {
   Pop-Location
 }

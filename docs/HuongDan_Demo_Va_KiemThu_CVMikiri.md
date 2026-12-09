@@ -215,7 +215,7 @@ Thực hiện tuần tự từ **Luồng 0 → Luồng 8** để kiểm thử đ
      - **Kỳ vọng:** Từ chối đăng nhập vì tài khoản đã bị Admin vô hiệu hóa (`isActive = false`).
    - Thử nhập sai mật khẩu 5 lần liên tiếp với một tài khoản test phụ (ví dụ `recruiter@novatech.vn`) → lần thứ 6 nhập đúng vẫn bị khóa tạm (`LOGIN_MAX_ATTEMPTS=5`, `LOGIN_LOCK_MINUTES=15`).
 3. **Đăng nhập thành công & Phân quyền điều hướng:**
-   - Đăng nhập `admin@example.com` → **Kỳ vọng:** Điều hướng vào `/admin/dashboard`; trên thanh menu chỉ có 3 mục Admin (`Dashboard`, `Quản lý doanh nghiệp`, `Quản lý tài khoản`); **không** thấy chip Token HR và không truy cập được `/candidates`, `/jobs`, `/matching` (truy cập thẳng sẽ báo không có quyền).
+   - Đăng nhập `admin@example.com` → **Kỳ vọng:** Điều hướng vào `/admin/dashboard`; trên thanh menu chỉ có 3 mục Admin (`Dashboard`, `Gói & token`, `Quản lý tài khoản`); **không** thấy chip Token HR và không truy cập được `/candidates`, `/jobs`, `/matching` (truy cập thẳng sẽ báo không có quyền).
    - Đăng xuất (`Menu người dùng → Đăng xuất`).
    - Đăng nhập `hr.main@mikiricv.vn` / `Test@123` → **Kỳ vọng:** Điều hướng về `/`, thấy chip **Token còn ...** trên Navbar; truy cập thử `/admin/dashboard` sẽ bị chặn quyền.
 4. **Kiểm tra cô lập dữ liệu (Tenant Isolation — Quan trọng):**
@@ -229,33 +229,35 @@ Thực hiện tuần tự từ **Luồng 0 → Luồng 8** để kiểm thử đ
 Đăng nhập tài khoản `ADMIN` (`admin@example.com`).
 
 #### 2.1. Dashboard quản trị (`/admin/dashboard`)
-1. Thử bộ lọc nhanh **Khoảng thời gian AI** (`7 ngày`, `30 ngày`, `Tất cả`) và bộ lọc ngày tùy chỉnh **Từ ngày / Đến ngày → Áp dụng → Xóa lọc ngày**.
-2. Kiểm tra biểu đồ **Xu hướng sử dụng token** (Token đầu vào / Token đầu ra) và thử lọc theo từng **Doanh nghiệp**.
-3. Kiểm tra khối **Gói sắp hết hạn**:
+1. Kiểm tra hàng **6 thẻ tổng quan**: *Tài khoản HR, Đang hoạt động, Đã khóa, JD, CV, Kết quả matching*.
+2. Thử bộ lọc nhanh **Khoảng thời gian AI** (`7 ngày`, `30 ngày`, `Tất cả`), **Lọc danh sách công ty theo gói** (`Tất cả`, `FREE`, `PLUS`), và bộ lọc ngày tùy chỉnh **Từ ngày / Đến ngày → Áp dụng → Xóa lọc** (khôi phục về 7 ngày mặc định).
+3. Kiểm tra biểu đồ **Xu hướng sử dụng token** (Token đầu vào / Token đầu ra) và thử chọn **Doanh nghiệp thống kê AI** (`CompanyPicker` tìm theo tên, mặc định hiện 7 công ty gần nhất + nút *Xem tất cả*).
+4. Kiểm tra khối **Gói sắp hết hạn**:
    - **Kỳ vọng:** Hiển thị **EduSpring Academy** (hết hạn trong vòng 3 ngày tới), bấm vào link sẽ chuyển sang `/admin/companies?companyId=...`.
-4. Kiểm tra **Top doanh nghiệp sử dụng token**: thanh tiến trình sắp xếp giảm dần theo tổng token.
+5. Kiểm tra **Top 5 doanh nghiệp sử dụng token** + liên kết **Xem tất cả** (chuyển sang `/admin/plans?tab=companies&view=all`).
 
-#### 2.2. Quản lý Doanh nghiệp & Tài chính Token (`/admin/companies` — Tính năng nổi bật)
-1. **Tìm kiếm, sắp xếp & phân trang:**
-   - Gõ không dấu vào ô tìm doanh nghiệp (ví dụ `saigon` hoặc `mikiri`) → tìm ra ngay `Saigon Logistics JSC` / `Mikiri Talent Hub`.
-   - Click tiêu đề cột (`Doanh nghiệp`, `JD`, `CV`, `Matching`, `Token đã dùng`, `Đăng nhập cuối`) để đổi chiều sắp xếp `↑ / ↓`.
-2. **Chi tiết 1 doanh nghiệp & Tab Gói dịch vụ:**
+#### 2.2. Quản trị Gói & Token (`/admin/plans`) và Doanh nghiệp (`/admin/companies`) — Tính năng nổi bật
+Truy cập từ mục **Gói & token** (`/admin/plans`) để sử dụng 4 tab tách biệt: **Cấu hình gói**, **Công ty** (mở chi tiết trong Drawer `AdminDrawer`), **Đơn giá AI**, và **Nhật ký thay đổi**:
+1. **Tab Cấu hình gói (`?tab=config`):**
+   - Xem/sửa cấu hình hệ thống `FREE` & `PLUS` (giá/tháng, token/HR, chu kỳ, CV tối đa, token trả lời); mở **Tính giá PLUS / doanh nghiệp / tháng** để ước tính giá gợi ý làm tròn 1.000 VNĐ và bấm **Áp dụng giá gợi ý vào biểu mẫu**.
+2. **Tab Công ty (`?tab=companies` — Tìm kiếm, lọc gói, sắp xếp & phân trang):**
+   - Gõ không dấu vào ô tìm doanh nghiệp (ví dụ `saigon` hoặc `mikiri`), hoặc lọc theo **Gói dịch vụ** (`Tất cả`/`FREE`/`PLUS`).
+   - Click tiêu đề cột (`Doanh nghiệp`, `JD`, `CV`, `Matching`, `Token đã dùng`, `Đăng nhập cuối`) để đổi chiều sắp xếp `↑ / ↓`; bấm **Xem HR** để mở bảng thành viên HR ngay dưới bảng.
+3. **Chi tiết 1 doanh nghiệp trong Drawer (`AdminDrawer`):**
    - Click vào tên **VietRetail Group** (đang gói `FREE`) → mở tab **Gói dịch vụ**:
-     - Chọn `Gói doanh nghiệp`: `PLUS`, `Chu kỳ thanh toán`: `Theo tháng`, nhập `Lý do thay đổi` ≥ 3 ký tự → bấm **Lưu gói doanh nghiệp** (hoặc giữ nguyên nếu muốn test tiếp gói `FREE` ở Luồng 5/6).
-   - Mở mục thu gọn **Cấu hình dịch vụ**:
-     - Mở **Tính giá PLUS / doanh nghiệp / tháng**: nhập chi phí vận hành + chi phí AI + biên lợi nhuận (%) → xem **Giá gợi ý** làm tròn 1.000đ → bấm **Áp dụng giá gợi ý vào biểu mẫu** (kiểm tra giá trong form tự điền nhưng chưa lưu cho tới khi nhập lý do và bấm Lưu).
-     - Xem khối **Chi phí sử dụng Gemini**: hiển thị model đang cấu hình (`gemini-3.6-flash`) và chế độ miễn phí/trả phí.
-   - Mở **Lịch sử thay đổi gói và đơn giá** (`BillingAuditPanel`): xem nhật ký chi tiết 7+ sự kiện thay đổi gói/giá đã seed sẵn.
-3. **Tab Tài khoản HR & Đối soát phiếu `UNKNOWN` (Nổi bật):**
-   - Chọn doanh nghiệp **NovaTech Solutions** (hoặc **Saigon Logistics JSC**) → chuyển sang tab **Tài khoản HR**.
-   - Kiểm tra bảng **Token các tài khoản**: hiển thị rõ `Hạn mức`, `Đã dùng`, `Tạm giữ`, `Còn lại`, `Kết thúc chu kỳ`. Thử tick chọn 1 tài khoản để thấy nút **Khóa tài khoản / Mở khóa**.
+     - Xem thẻ **Gói hiện tại** (trạng thái *Đang hiệu lực / Sắp hết hạn / Đã hết hạn*, tiến độ token `TokenProgress`), chọn `Gói doanh nghiệp`: `PLUS`, `Chu kỳ thanh toán`: `Theo tháng`, nhập `Lý do thay đổi` ≥ 3 ký tự → bấm **Lưu thay đổi** (hoặc giữ nguyên nếu muốn test tiếp gói `FREE` ở Luồng 5/6).
+4. **Tab Đơn giá AI (`?tab=prices`) & Tab Nhật ký thay đổi (`?tab=audit`):**
+   - Xem model đang cấu hình (`gemini-3.6-flash`), bảng **Các phiên bản đơn giá AI** (tối đa 50 phiên bản gần nhất) và sổ **Nhật ký thay đổi** hỗ trợ lọc theo Công ty, Loại thay đổi, Người thực hiện, Từ ngày/Đến ngày và phân trang nhảy số trang trực tiếp.
+5. **Tab Tài khoản HR & Đối soát phiếu `UNKNOWN` (Nổi bật):**
+   - Trong Drawer chi tiết doanh nghiệp **NovaTech Solutions** (hoặc **Saigon Logistics JSC**) → chuyển sang tab **Tài khoản HR**.
+   - Kiểm tra bảng **Token các tài khoản**: hiển thị rõ `Hạn mức`, `Đã dùng`, `Tạm giữ`, `Còn lại`, `Kết thúc chu kỳ`. Thử tick chọn 1 tài khoản để thấy nút **Khóa tài khoản / Mở khóa** (kèm `ConfirmDialog` xác nhận).
    - Bấm **Lịch sử** ở tài khoản `Lê Thị Thảo` (`hr@novatech.vn`) → mở mục **Lịch sử token và chi phí AI của tài khoản** → mở phần **Cần đối soát**:
      - **Kỳ vọng:** Thấy phiếu trạng thái **Chưa xác định kết quả** (`UNKNOWN`, 9.800 token).
      - Bấm **Đối soát** → chọn:
        - *Quyết toán token thực tế* (nhập Token đầu vào/trả lời/suy luận + Lý do), **hoặc**
        - *Xác nhận AI chưa xử lý — hoàn tạm giữ* + Lý do → bấm **Xác nhận đối soát**.
      - **Kỳ vọng:** Token tạm giữ của HR được giải phóng/quyết toán chính xác, cập nhật sổ cái ngay lập tức.
-4. **Tab Sử dụng AI:** Xem tổng `Token đầu vào`, `Token đầu ra`, `Token suy luận`, `Chi phí Gemini đã ghi nhận (USD)` và 2 biểu đồ đường/cột theo ngày.
+6. **Tab Sử dụng AI:** Xem tổng `Token đầu vào`, `Token đầu ra`, `Token suy luận`, `Chi phí Gemini đã ghi nhận (USD)` và 2 biểu đồ đường/cột theo ngày (`AdminUsageCharts`).
 
 #### 2.3. Quản lý Tài khoản (`/admin/users`)
 1. Lọc theo **Trạng thái** (`Tất cả`, `Hoạt động`, `Đã khóa`) và tìm kiếm theo tên/email/công ty.

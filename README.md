@@ -10,7 +10,7 @@
 ## ✨ Tính năng nổi bật
 
 - **Đa doanh nghiệp & Phân quyền chặt chẽ (`ADMIN` / `ENTERPRISE`):**
-  - `ADMIN`: Giám sát hệ thống tại `/admin/dashboard`, quản trị doanh nghiệp/gói dịch vụ/token/đối soát phiếu `UNKNOWN` tại `/admin/companies`, và quản lý tài khoản HR tại `/admin/users`. Mọi dữ liệu JD/CV đều cô lập theo tài khoản/doanh nghiệp.
+  - `ADMIN`: Giám sát hệ thống tại `/admin/dashboard` (6 chỉ số tổng quan, biểu đồ token, Top 5 doanh nghiệp, lọc theo gói), quản trị gói & token/công ty/đơn giá AI/nhật ký thay đổi tại `/admin/plans` (và `/admin/companies`), và quản lý tài khoản HR tại `/admin/users`. Mọi dữ liệu JD/CV đều cô lập theo tài khoản/doanh nghiệp.
   - `ENTERPRISE` (HR): Quản lý JD (`/jobs`), Kho CV & lọc Tầng 1 (`/candidates`), AI Matching Studio (`/matching`), Bảng điều khiển (`/`) và Hồ sơ/Ví token cá nhân (`/account`).
 - **Chuẩn đánh giá CVTest dựa trên bằng chứng & Trọng số tùy chỉnh:** Tùy biến trọng số 6 nhóm tiêu chí (tổng = 100%) trên từng JD (gói `PLUS`), hiển thị bằng chứng trích dẫn từ CV/JD và giữ nguyên trạng thái `FAILED` khi AI lỗi (không giả điểm).
 - **Hệ thống Gói doanh nghiệp (`FREE` / `PLUS`) & Ví Token cá nhân:**

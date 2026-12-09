@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Briefcase, Building2, LayoutDashboard, Shield, Sparkles, UserRound, Users } from 'lucide-react';
+import { Briefcase, LayoutDashboard, Shield, Sparkles, UserRound, Users } from 'lucide-react';
 import { useSafeAuth } from '../../features/auth/useSafeAuth';
 
 export const BottomNav: React.FC = () => {
@@ -11,7 +11,7 @@ export const BottomNav: React.FC = () => {
     user.role === 'ADMIN'
       ? [
           { to: '/admin/dashboard', label: 'Tổng quan', icon: LayoutDashboard },
-          { to: '/admin/companies', label: 'Doanh nghiệp', icon: Building2 },
+          { to: '/admin/plans', label: 'Gói & token', icon: Briefcase },
           { to: '/admin/users', label: 'Tài khoản', icon: Shield },
         ]
       : [

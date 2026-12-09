@@ -4,7 +4,7 @@ import bcrypt from 'bcrypt';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-const mocks = vi.hoisted(() => ({ user: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), findMany: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() }, unlink: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), findMany: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), delete: vi.fn() }, unlink: vi.fn() }));
 vi.mock('../src/config/database.js', () => ({ prisma: { user: mocks.user, $transaction: async (callback) => callback({ user: mocks.user }) } }));
 vi.mock('fs/promises', () => ({ default: { unlink: mocks.unlink } }));
 interface User {
@@ -52,6 +52,12 @@ beforeEach(() => {
     return updated;
   });
   mocks.user.delete.mockImplementation(async ({ where }: { where: { id: string } }) => { const user = users.get(where.id); users.delete(where.id); return user; });
+  mocks.user.updateMany.mockImplementation(async ({ where, data }: { where: { id: string; role: string; isActive: boolean }; data: { isActive: boolean; tokenVersion?: { increment: number } } }) => {
+    const user = users.get(where.id);
+    if (!user || user.role !== where.role || user.isActive !== where.isActive) return { count: 0 };
+    await mocks.user.update({ where: { id: where.id }, data });
+    return { count: 1 };
+  });
   mocks.unlink.mockResolvedValue(undefined);
 });
 function cookie(id = 'admin') { return `accessToken=${issueTokens(users.get(id)!).access}`; }
@@ -61,6 +67,35 @@ async function request(method: string, path: string, body?: unknown, token = coo
 function expectSafe(body: unknown) { expect(JSON.stringify(body)).not.toMatch(/"(password|passwordHash|tokenVersion)":/); }
 
 describe('enterprise account administration over HTTP with a mocked database', () => {
+  it.each([true, false])('N3 rejects a redundant status change to %s without changing the token version', async (isActive) => {
+    users.get('hr')!.isActive = isActive;
+    const response = await request('PATCH', '/users/hr/status', { isActive });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code: 'ACCOUNT_STATUS_UNCHANGED', message: isActive ? 'Tài khoản đang hoạt động, không cần mở khóa.' : 'Tài khoản đã bị khóa, không cần khóa lại.' } });
+    expect(mocks.user.update).not.toHaveBeenCalled();
+    expect(users.get('hr')!.tokenVersion).toBe(0);
+  });
+  it('A9 combines plan, company, status and search filters before pagination', async () => {
+    mocks.user.findMany.mockResolvedValue([]); mocks.user.count.mockResolvedValue(0);
+    expect((await request('GET', '/users?plan=PLUS&companyId=company-a&isActive=false&search=alpha&page=2&limit=10')).status).toBe(200);
+    const where = expect.objectContaining({ role: 'ENTERPRISE', companyId: 'company-a', company: { is: { plan: 'PLUS' } }, isActive: false, OR: expect.any(Array) });
+    expect(mocks.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where, skip: 10, take: 10 }));
+    expect(mocks.user.count).toHaveBeenCalledWith({ where });
+  });
+  it('A9 rejects unknown plans and keeps the list restricted to ADMIN', async () => {
+    expect((await request('GET', '/users?plan=INVALID')).status).toBe(400);
+    expect(mocks.user.findMany).not.toHaveBeenCalled();
+    expect((await request('GET', '/users?plan=PLUS', undefined, cookie('hr'))).status).toBe(403);
+  });
+  it('A8 returns company plan metadata through the admin list without exposing private fields', async () => {
+    mocks.user.findMany.mockResolvedValue([{ ...users.get('hr'), company: { plan: 'PLUS', subscriptionEndsAt: new Date('2027-01-15T00:00:00Z') }, _count: { jobs: 2, candidates: 3 } }]);
+    mocks.user.count.mockResolvedValue(1);
+    const response = await request('GET', '/users');
+    expect(response.status).toBe(200);
+    const body = await response.json(); expectSafe(body);
+    expect(body.data[0]).toMatchObject({ companyPlan: 'PLUS', subscriptionEndsAt: '2027-01-15T00:00:00.000Z' });
+    expect(body.data[0]).not.toHaveProperty('company');
+  });
   it.each([
     ['1345679', 'Mật khẩu tạm cần ít nhất 8 ký tự'],
     ['13456789', 'Mật khẩu tạm phải có ít nhất một chữ cái (A–Z)'],

@@ -7,6 +7,11 @@ import { BottomNav } from './common/BottomNav';
 import { NetworkStatusBanner } from './common/NetworkStatusBanner';
 import { AccountPage } from '../pages/AccountPage';
 import { CompaniesPage } from '../pages/admin/CompaniesPage';
+import { UsersPage } from '../pages/admin/UsersPage';
+import { AdminAuditLog } from './common/AdminAuditLog';
+import { api } from '../services/api';
+import * as adminAuditApi from '../services/adminAuditApi';
+import * as adminCompanyApi from '../services/adminCompanyApi';
 import { useNetworkStore } from '../shared/offline/networkStore';
 import { useSubscriptionStore } from '../features/subscription/subscriptionStore';
 import * as subscriptionApi from '../services/subscriptionApi';
@@ -114,7 +119,7 @@ describe('mobile responsive UI and offline banner', () => {
         <BottomNav />
       </MemoryRouter>,
     );
-    expect(screen.getByText('Doanh nghiệp')).toBeTruthy();
+    expect(screen.getByText('Gói & token')).toBeTruthy();
     expect(screen.getByText('Tài khoản')).toBeTruthy();
     expect(screen.queryByText('AI Studio')).toBeNull();
     expect(screen.queryByText('Quản lý CV')).toBeNull();
@@ -240,6 +245,60 @@ describe('mobile responsive UI and offline banner', () => {
     );
 
     expect(await screen.findByRole('button', { name: 'Công ty Mobile Test' })).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('renders AdminAuditLog and UsersPage as mobile cards when viewport is <= 767px', async () => {
+    mockMobileViewport(true);
+    vi.spyOn(adminCompanyApi, 'getAdminCompanies').mockResolvedValue({ data: [], total: 0, page: 1, limit: 50, totalCompanies: 0, compact: true });
+    vi.spyOn(adminAuditApi, 'getAdminAudit').mockResolvedValue({
+      data: [
+        {
+          id: 'aud-1',
+          createdAt: '2026-12-08T10:00:00Z',
+          actorId: 'adm-1',
+          actorName: 'Quản trị viên',
+          action: 'COMPANY_PLAN',
+          targetId: 'co-1',
+          companyId: 'co-1',
+          companyName: 'Mikiri Mobile Co',
+          before: { plan: 'FREE' },
+          after: { plan: 'PLUS' },
+          reason: 'Nâng cấp kiểm thử mobile',
+        },
+      ],
+      total: 1,
+      page: 1,
+      limit: 20,
+    });
+
+    render(<AdminAuditLog refresh={0} />);
+    expect(await screen.findByText('Mikiri Mobile Co')).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+
+    cleanup();
+    vi.spyOn(api, 'get').mockResolvedValue({
+      data: {
+        data: [
+          {
+            id: 'hr-mob-1',
+            email: 'hr.mob@example.com',
+            fullName: 'Trần Mobile HR',
+            companyName: 'Mikiri Mobile Co',
+            companyPlan: 'PLUS',
+            subscriptionEndsAt: null,
+            isActive: true,
+            lastLoginAt: null,
+            jobCount: 3,
+            candidateCount: 9,
+          },
+        ],
+        total: 1,
+      },
+    });
+
+    render(<UsersPage />);
+    expect(await screen.findByText('Trần Mobile HR')).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();
   });
 });
