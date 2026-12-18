@@ -57,3 +57,15 @@ it('explains why a ranking has fewer than five entries when fewer companies qual
   expect(await screen.findByText('Có 4 doanh nghiệp phù hợp; bảng xếp hạng hiển thị tối đa 5.')).toBeTruthy();
   expect(within(screen.getByRole('region', { name: 'Top 5 token' })).getAllByRole('link')).toHaveLength(5);
 });
+
+it('renders expiring companies from expiringCompanies even outside top enterprises', async () => {
+  const inThreeDays = new Date(Date.now() + 3 * 86_400_000).toISOString();
+  mocks.get.mockResolvedValue({
+    ...fixture,
+    enterprises: [],
+    expiringCompanies: [{ id: 'edu-1', companyName: 'EduSpring Academy', plan: 'PLUS', endsAt: inThreeDays }],
+  });
+  render(<MemoryRouter><AdminDashboardPage /></MemoryRouter>);
+  expect(await screen.findByText(/EduSpring Academy/)).toBeTruthy();
+  expect(screen.queryByText('Không có gói hết hạn trong 7 ngày tới.')).toBeNull();
+});

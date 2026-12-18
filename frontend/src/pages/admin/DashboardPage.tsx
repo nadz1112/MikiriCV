@@ -55,6 +55,26 @@ export function AdminDashboardPage() {
     });
   }, [data, sort, planFilter]);
   const ranking = (data?.topTokenEnterprises ?? enterprises).filter((row) => !planFilter || row.subscription?.name === planFilter);
+  const expiringCompanies = useMemo(() => {
+    if (data?.expiringCompanies) {
+      return data.expiringCompanies
+        .filter((row) => !planFilter || row.plan === planFilter)
+        .map((row) => ({ id: row.id, companyName: row.companyName, endsAt: row.endsAt }));
+    }
+    const now = Date.now();
+    const weekAhead = now + 7 * 86400000;
+    return enterprises
+      .filter((row) => {
+        if (!row.id || !row.subscription?.endsAt) return false;
+        const ts = new Date(row.subscription.endsAt).getTime();
+        return ts >= now && ts <= weekAhead;
+      })
+      .map((row) => ({
+        id: row.id!,
+        companyName: row.companyName || row.fullName,
+        endsAt: row.subscription!.endsAt!,
+      }));
+  }, [data?.expiringCompanies, enterprises, planFilter]);
   const selectedCompany = data?.selectedEnterprise?.id === companyId ? data.selectedEnterprise : enterprises.find((row) => row.id === companyId);
   return <div className="space-y-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -79,7 +99,7 @@ export function AdminDashboardPage() {
 
         <AiCostNotice unknownCalls={data.ai.callsWithoutPrice} missingTokens={data.ai.callsWithoutTokenData} /><AdminUsageCharts ai={data.ai} />
       </section>
-      <section className={panel}><h2 className="text-lg font-bold">Gói sắp hết hạn</h2>{enterprises.filter((row) => row.subscription?.endsAt && new Date(row.subscription.endsAt).getTime() >= Date.now() && new Date(row.subscription.endsAt).getTime() <= Date.now() + 7 * 86400000).map((row) => <Link key={row.id} className="mt-3 block text-sm text-amber-700" to={`/admin/companies?companyId=${row.id}`}>{row.companyName} · {new Date(row.subscription!.endsAt!).toLocaleDateString('vi-VN')}</Link>)}{!enterprises.some((row) => row.subscription?.endsAt && new Date(row.subscription.endsAt).getTime() >= Date.now() && new Date(row.subscription.endsAt).getTime() <= Date.now() + 7 * 86400000) && <p className="mt-3 text-sm text-slate-500">Không có gói hết hạn trong 7 ngày tới.</p>}</section>
+      <section className={panel}><h2 className="text-lg font-bold">Gói sắp hết hạn</h2>{expiringCompanies.map((row) => <Link key={row.id} className="mt-3 block text-sm text-amber-700" to={`/admin/companies?companyId=${row.id}`}>{row.companyName} · {new Date(row.endsAt).toLocaleDateString('vi-VN')}</Link>)}{expiringCompanies.length === 0 && <p className="mt-3 text-sm text-slate-500">Không có gói hết hạn trong 7 ngày tới.</p>}</section>
       <section aria-label="Top 5 token" className={panel}><h2 className="text-lg font-bold">Top 5 doanh nghiệp sử dụng token</h2>
         {ranking.length > 0 && ranking.length < 5 && <p className="mt-1 text-sm text-slate-500">Có {number(ranking.length)} doanh nghiệp phù hợp; bảng xếp hạng hiển thị tối đa 5.</p>}
         {ranking.filter((row) => row.id).sort((a, b) => b.inputTokens + b.outputTokens + (b.thinkingTokens ?? 0) - a.inputTokens - a.outputTokens - (a.thinkingTokens ?? 0)).slice(0, 5).map((row) => {

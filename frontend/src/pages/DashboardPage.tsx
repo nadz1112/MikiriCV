@@ -28,6 +28,7 @@ import { useSafeAuth } from '../features/auth/useSafeAuth';
 import { useIsMobileViewport } from '../shared/hooks/useIsMobileViewport';
 import { useNetworkStore } from '../shared/offline/networkStore';
 import { offlineDb } from '../shared/offline/offlineDb';
+import { normalizeForSearchClient } from '../shared/offline/normalizeVi';
 import { isNetworkOfflineError } from '../shared/platform/runtime';
 import toast from 'react-hot-toast';
 
@@ -261,15 +262,15 @@ export const DashboardPage: React.FC = () => {
     return jobs.find((j) => j.id === selectedJobId) || null;
   }, [jobs, selectedJobId]);
 
-  // Lọc danh sách ứng viên (Directory tab)
+  // Lọc danh sách ứng viên (Directory tab) — chuẩn hóa tiếng Việt không dấu
   const filteredCandidates = useMemo(() => {
-    if (!candidateSearchQuery.trim()) return candidates;
-    const q = candidateSearchQuery.toLowerCase();
+    const q = normalizeForSearchClient(candidateSearchQuery);
+    if (!q) return candidates;
     return candidates.filter(
       (c) =>
-        c.fullName.toLowerCase().includes(q) ||
-        (c.email && c.email.toLowerCase().includes(q)) ||
-        c.skills.some((s) => s.toLowerCase().includes(q))
+        normalizeForSearchClient(c.fullName).includes(q) ||
+        Boolean(c.email && normalizeForSearchClient(c.email).includes(q)) ||
+        c.skills.some((s) => normalizeForSearchClient(s).includes(q))
     );
   }, [candidates, candidateSearchQuery]);
 

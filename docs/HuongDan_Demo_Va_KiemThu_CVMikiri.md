@@ -83,6 +83,12 @@ npm --prefix backend run prisma:seed
 ```
 Lệnh này **không xóa dữ liệu demo**, chỉ cập nhật email/mật khẩu tài khoản `ADMIN` theo `SEED_ADMIN_EMAIL` & `SEED_ADMIN_PASSWORD` trong `backend/.env` để bạn đăng nhập Admin ngay (và nếu có `SEED_DEMO_PASSWORD` sẽ tạo thêm 2 tài khoản test đổi mật khẩu bắt buộc `hr.alpha@example.test` / `hr.beta@example.test`).
 
+**Bước 4 — Đồng bộ mốc ngày demo về hiện tại (khuyến nghị):**
+```bash
+npm --prefix backend run demo:refresh-dates
+```
+Lệnh này tự động dịch chuyển các mốc thời gian lịch sử (`ai_usage`, `token_wallets`, `billing_audit`, `companies`) về sát ngày hiện tại và đặt lại đúng trạng thái kiểm thử cho 4 bản ghi nhạy cảm với thời gian: khóa tạm `talent@eduspring.vn` (+2 giờ), **EduSpring Academy** sắp hết hạn gói `PLUS` (+3 ngày), **Finora Capital** đã hết hạn (-5 ngày) và **VietRetail Group** ở gói `FREE` — giúp bộ lọc 7 ngày, khối *Gói sắp hết hạn* và các luồng QA luôn chạy chuẩn tại bất kỳ thời điểm nào.
+
 ---
 
 #### Cách 2: Chạy script `seed:demo` (Tải mới 20 CV từ Google Drive + Chấm AI thật trực tiếp)
@@ -221,7 +227,7 @@ Thực hiện tuần tự từ **Luồng 0 → Luồng 8** để kiểm thử đ
 4. **Kiểm tra cô lập dữ liệu (Tenant Isolation — Quan trọng):**
    - Trong phiên `hr.main@mikiricv.vn`, ghi nhận thấy 7 JD (`JD01..JD07`) và 20 CV.
    - Đăng xuất, đăng nhập `hr@vietretail.vn` / `Test@123` → chỉ thấy 1 JD (`Chuyên viên Performance Marketing (Bán lẻ)`) và 2 CV của VietRetail; tuyệt đối **không** thấy JD/CV của Mikiri Talent Hub hay NovaTech.
-   - Copy một URL/ID CV của Mikiri gọi trực tiếp `/api/candidates/<id>/file` từ trình duyệt đang đăng nhập VietRetail → **Kỳ vọng:** API từ chối (`403`/`404`), không lộ file hay thông tin.
+   - Copy **UUID của một CV** thuộc Mikiri (lấy từ đường dẫn tải CV hoặc DevTools, ví dụ `a9c74b6b-...`, **không** dùng mã JD như `JD06`) và gọi đúng endpoint `http://localhost:4000/api/candidates/<UUID-CV>/file` (hoặc qua proxy `http://localhost:5173/api/candidates/<UUID-CV>/file`, viết liền không có khoảng trắng) từ trình duyệt đang đăng nhập VietRetail → **Kỳ vọng:** API từ chối (`403`/`404`), không lộ file hay thông tin.
 
 ---
 

@@ -30,11 +30,13 @@ export async function getAdminDashboard(range: DashboardRange, companyId?: strin
   if (companyId && !companies.some((company) => company.id === companyId)) {
     throw Object.assign(new Error('Không tìm thấy doanh nghiệp'), { status: 404, code: 'COMPANY_NOT_FOUND' });
   }
+  const now = new Date();
+  const weekAhead = new Date(now.getTime() + 7 * DAY_MS);
   const today = period ? new Date(period.to) : vietnamDay();
   const start = period ? new Date(period.from) : range === 'all' ? undefined : new Date(today.getTime() - (range === '7d' ? 6 : 29) * DAY_MS);
   const periodWhere = { ...(start ? { day: { gte: start, lte: today } } : {}) };
   const usageWhere = { ...periodWhere, ...(companyId ? { companyId } : {}) };
-  const [users, totalJobs, totalCandidates, failedCandidates, scores, enterprises, jobsByOwner, cvsByOwner, matchesByOwner, usage, daily, usageByOwner, callsWithoutTokenData, earliestUsage] = await Promise.all([
+  const [users, totalJobs, totalCandidates, failedCandidates, scores, enterprises, jobsByOwner, cvsByOwner, matchesByOwner, usage, daily, usageByOwner, callsWithoutTokenData, earliestUsage, expiringRows] = await Promise.all([
     prisma.user.groupBy({ by: ['isActive'], _count: { _all: true } }),
     prisma.jobDescription.count(),
     prisma.candidate.count(),
@@ -49,6 +51,14 @@ export async function getAdminDashboard(range: DashboardRange, companyId?: strin
     prisma.aiUsage.groupBy({ by: ['enterpriseId', 'companyId'], where: periodWhere, _sum: { inputTokens: true, outputTokens: true, thinkingTokens: true, actualCostUsd: true }, _count: { _all: true, actualCostUsd: true } }),
     prisma.aiUsage.count({ where: { ...usageWhere, OR: [{ inputTokens: null }, { outputTokens: null }] } }),
     prisma.aiUsage.findFirst({ ...(companyId ? { where: { companyId } } : {}), orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
+    prisma.company.findMany({
+      where: {
+        subscriptionEndsAt: { gte: now, lte: weekAhead },
+        ...(companyQuery.plan ? { plan: companyQuery.plan } : {}),
+      },
+      select: { id: true, name: true, plan: true, subscriptionEndsAt: true },
+      orderBy: { subscriptionEndsAt: 'asc' },
+    }),
   ]);
   // Resolve only IDs and ownership for grouped matching counts; never read CV content.
   const candidateOwners = matchesByOwner.length ? await prisma.candidate.findMany({
@@ -127,10 +137,33 @@ export async function getAdminDashboard(range: DashboardRange, companyId?: strin
   const deletedUsage = usageByOwner.filter((row) => !row.companyId);
   const deletedInput = deletedUsage.reduce((sum, row) => sum + (row._sum.inputTokens ?? 0), 0);
   const deletedOutput = deletedUsage.reduce((sum, row) => sum + (row._sum.outputTokens ?? 0), 0);
+  const expiringCompanies = expiringRows
+    .map((row) => ({
+      id: row.id,
+      companyName: row.name,
+      plan: row.plan,
+      endsAtDate: row.subscriptionEndsAt ? new Date(row.subscriptionEndsAt) : null,
+    }))
+    .filter(
+      (row): row is { id: string; companyName: string; plan: string; endsAtDate: Date } =>
+        row.endsAtDate !== null &&
+        !Number.isNaN(row.endsAtDate.getTime()) &&
+        row.endsAtDate.getTime() >= now.getTime() &&
+        row.endsAtDate.getTime() <= weekAhead.getTime() &&
+        (!companyQuery.plan || row.plan === companyQuery.plan),
+    )
+    .sort((a, b) => a.endsAtDate.getTime() - b.endsAtDate.getTime())
+    .map((row) => ({
+      id: row.id,
+      companyName: row.companyName,
+      plan: row.plan,
+      endsAt: row.endsAtDate.toISOString(),
+    }));
   return {
     companyPagination: { page: directory.page, limit: directory.limit, total: directory.total, totalCompanies: directory.totalCompanies, compact: directory.compact },
     selectedEnterprise: companyActivity.find((row) => row.id === companyId) ?? null,
     topTokenEnterprises: topIds.flatMap((id) => companyActivity.find((row) => row.id === id) ?? []).map((row) => ({ ...row, members: [] })),
+    expiringCompanies,
     range,
     companyId: companyId ?? null,
     aiUsageSince: earliestUsage?.createdAt.toISOString() ?? null,
