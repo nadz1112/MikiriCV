@@ -51,17 +51,29 @@ export function initNetworkListeners(): void {
 
   const networkPlugin = getCapacitor()?.Plugins?.Network;
   if (networkPlugin?.getStatus) {
-    void networkPlugin.getStatus().then((status) => {
-      if (typeof status?.connected === 'boolean') {
-        useNetworkStore.getState().setOnline(status.connected);
-      }
-    }).catch(() => undefined);
+    try {
+      void Promise.resolve(networkPlugin.getStatus())
+        .then((status) => {
+          if (typeof status?.connected === 'boolean') {
+            useNetworkStore.getState().setOnline(status.connected);
+          }
+        })
+        .catch(() => undefined);
+    } catch {
+      // Ignore native bridge initialization errors
+    }
   }
   if (networkPlugin?.addListener) {
-    void networkPlugin.addListener('networkStatusChange', (status) => {
-      if (typeof status?.connected === 'boolean') {
-        useNetworkStore.getState().setOnline(status.connected);
-      }
-    }).catch(() => undefined);
+    try {
+      void Promise.resolve(
+        networkPlugin.addListener('networkStatusChange', (status) => {
+          if (typeof status?.connected === 'boolean') {
+            useNetworkStore.getState().setOnline(status.connected);
+          }
+        }),
+      ).catch(() => undefined);
+    } catch {
+      // Ignore native bridge listener errors
+    }
   }
 }

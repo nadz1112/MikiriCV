@@ -5,7 +5,7 @@ export interface CapacitorNetworkPlugin {
   addListener?: (
     eventName: 'networkStatusChange',
     listener: (status: { connected: boolean; connectionType?: string }) => void,
-  ) => Promise<{ remove: () => Promise<void> }>;
+  ) => Promise<{ remove: () => Promise<void> }> | { remove: () => Promise<void> } | void;
 }
 
 export interface CapacitorFilesystemPlugin {
