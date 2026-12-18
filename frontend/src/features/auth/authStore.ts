@@ -21,7 +21,7 @@ interface AuthState {
   logout: () => Promise<void>;
   setUnauthenticated: () => void;
 }
-const resetWorkspace = () => {
+const resetWorkspace = (options?: { clearTokens?: boolean }) => {
   useJobStore.setState({ jobs: [], selectedJob: null, isLoading: false });
   useCandidateStore.setState({ candidates: [], selectedCandidates: [], filter: {}, isLoading: false });
   useCandidateFeatureStore.setState(useCandidateFeatureStore.getInitialState());
@@ -29,8 +29,10 @@ const resetWorkspace = () => {
   useMatchingFeatureStore.setState(useMatchingFeatureStore.getInitialState());
   useSubscriptionStore.getState().reset();
   useNetworkStore.getState().setSyncState({ pendingCount: 0, conflictCount: 0, isSyncing: false });
-  void offlineDb.purgeAllOfflineData();
-  void clearNativeTokens();
+  if (options?.clearTokens !== false) {
+    void clearNativeTokens();
+  }
+  return offlineDb.purgeAllOfflineData();
 };
 let sessionRequest: Promise<void> | null = null;
 let sessionVersion = 0;
@@ -77,8 +79,8 @@ export const useAuthStore = create<AuthState>((set) => ({
   login: async (email, password) => {
     const user = await authApi.login(email, password);
     sessionVersion++;
-    resetWorkspace();
-    void offlineDb.saveSessionMeta(user);
+    await resetWorkspace({ clearTokens: false });
+    await offlineDb.saveSessionMeta(user);
     void useNetworkStore.getState().refreshQueueCounts(user.id);
     set({ user, status: 'authenticated', isOfflineSession: false });
     return user;

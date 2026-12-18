@@ -21,6 +21,11 @@ vi.mock('../../store/useCandidateStore', () => ({ useCandidateStore: { setState:
 
 import { useAuthStore, type AuthUser } from './authStore';
 import { offlineDb } from '../../shared/offline/offlineDb';
+import {
+  clearNativeTokens,
+  getNativeAccessToken,
+  setNativeTokens,
+} from '../../shared/platform/secureTokenStorage';
 
 const sampleUser: AuthUser = {
   id: 'hr-offline-1',
@@ -36,6 +41,7 @@ const sampleUser: AuthUser = {
 afterEach(async () => {
   vi.clearAllMocks();
   useAuthStore.setState({ user: null, status: 'loading', isOfflineSession: false });
+  await clearNativeTokens();
   await offlineDb.purgeAllOfflineData();
 });
 
@@ -72,6 +78,24 @@ describe('offline session persistence and revalidation', () => {
     expect(useAuthStore.getState().status).toBe('unauthenticated');
     expect(useAuthStore.getState().isOfflineSession).toBe(false);
     expect(useAuthStore.getState().user).toBeNull();
+    expect(await offlineDb.getValidSessionMeta()).toBeNull();
+  });
+
+  it('preserves newly set native JWT tokens and saves session metadata on login, then clears both on logout', async () => {
+    mocks.login.mockImplementationOnce(async () => {
+      await setNativeTokens({ accessToken: 'native-access-123', refreshToken: 'native-refresh-123' });
+      return sampleUser;
+    });
+    mocks.logout.mockResolvedValueOnce(undefined);
+
+    await useAuthStore.getState().login('hr@example.com', 'Password123');
+
+    expect(getNativeAccessToken()).toBe('native-access-123');
+    expect((await offlineDb.getValidSessionMeta())?.user.id).toBe('hr-offline-1');
+
+    await useAuthStore.getState().logout();
+
+    expect(getNativeAccessToken()).toBeNull();
     expect(await offlineDb.getValidSessionMeta()).toBeNull();
   });
 });
