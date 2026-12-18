@@ -132,4 +132,23 @@ describe('CloudinaryFileStorage and CompositeFileStorage', () => {
     expect(removeCloud).toHaveBeenCalledWith(`${CLOUDINARY_PREFIX}mikiricv/cvs/x.pdf`);
     expect(removeLocal).toHaveBeenCalledWith('/uploads/legacy.pdf');
   });
+
+  it('maps Cloudinary download network errors to AppError 502 STORAGE_ERROR', async () => {
+    const api = createMockCloudinaryApi();
+    const fetcher = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
+    const storage = new CloudinaryFileStorage({
+      cloudName: 'demo-cloud',
+      apiKey: 'demo-key',
+      apiSecret: 'demo-secret',
+      api,
+      fetcher: fetcher as unknown as typeof fetch,
+    });
+
+    await expect(
+      storage.withLocalFile(`${CLOUDINARY_PREFIX}mikiricv/cvs/abc-cv.pdf`, async () => 'ok'),
+    ).rejects.toMatchObject({
+      status: 502,
+      code: 'STORAGE_ERROR',
+    });
+  });
 });

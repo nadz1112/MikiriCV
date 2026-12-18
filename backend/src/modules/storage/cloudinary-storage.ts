@@ -90,7 +90,12 @@ export class CloudinaryFileStorage {
 
   private async fetchFileResponse(publicId: string, notFoundStatus: 404 | 409): Promise<Response> {
     const signedUrl = this.buildSignedDownloadUrl(publicId);
-    const response = await this.fetcher(signedUrl);
+    let response: Response;
+    try {
+      response = await this.fetcher(signedUrl);
+    } catch {
+      throw new AppError(502, 'STORAGE_ERROR', 'Không thể tải tệp CV từ hệ thống lưu trữ đám mây');
+    }
     if (response.status === 404) {
       throw new AppError(
         notFoundStatus,
