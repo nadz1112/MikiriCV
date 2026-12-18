@@ -4,7 +4,6 @@ import {
   Briefcase,
   Check,
   Search,
-  Sparkles,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -332,9 +331,8 @@ export const MatchingControlPanel: React.FC<MatchingControlPanelProps> = ({
           type="button"
           onClick={onOpenConfirm}
           disabled={!isOnline || isRunning || quotaExhausted || batchExceeded || !selectedJobId || selectedCandidateIds.length === 0}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-500/20 transition hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50"
+          className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-500/20 transition hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50"
         >
-          <Sparkles className="h-4 w-4 text-amber-300" />
           <span>
             {isRunning
               ? 'Google Gemini đang phân tích...'

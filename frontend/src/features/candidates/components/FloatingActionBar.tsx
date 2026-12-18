@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, X, ArrowRight, Trash2 } from 'lucide-react';
+import { X, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useCandidateFeatureStore } from '../store/candidateStore';
 import { useAuthStore } from '../../auth/authStore';
@@ -114,11 +114,9 @@ export const FloatingActionBar: React.FC<FloatingActionBarProps> = ({
                 type="button"
                 onClick={handleGoToMatching}
                 disabled={isDeleting}
-                className="inline-flex min-h-[40px] items-center gap-1.5 sm:gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3 sm:px-4 py-2 text-xs font-semibold text-white shadow-md shadow-blue-500/20 transition hover:from-blue-500 hover:to-indigo-500 disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3 sm:px-4 py-2 text-xs font-semibold text-white shadow-md shadow-blue-500/20 transition hover:from-blue-500 hover:to-indigo-500 disabled:opacity-50"
               >
-                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
                 <span>{isFreePlan ? 'Chấm điểm (FREE)' : 'Chạy AI Matching'}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </>
           )}

@@ -398,27 +398,27 @@ export const DashboardPage: React.FC = () => {
   const renderRank = (index: number) => {
     if (index === 0) {
       return (
-        <span className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-amber-100 text-amber-800 font-extrabold text-xs shadow-2xs border border-amber-300">
+        <span className="inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-0.5 h-7 min-w-[2.25rem] px-2 rounded-xl bg-amber-100 text-amber-800 font-extrabold text-xs shadow-2xs border border-amber-300">
           🥇 1
         </span>
       );
     }
     if (index === 1) {
       return (
-        <span className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-slate-200 text-slate-800 font-extrabold text-xs shadow-2xs border border-slate-300">
+        <span className="inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-0.5 h-7 min-w-[2.25rem] px-2 rounded-xl bg-slate-200 text-slate-800 font-extrabold text-xs shadow-2xs border border-slate-300">
           🥈 2
         </span>
       );
     }
     if (index === 2) {
       return (
-        <span className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-amber-700/20 text-amber-900 font-extrabold text-xs shadow-2xs border border-amber-600/30">
+        <span className="inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-0.5 h-7 min-w-[2.25rem] px-2 rounded-xl bg-amber-700/20 text-amber-900 font-extrabold text-xs shadow-2xs border border-amber-600/30">
           🥉 3
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-slate-100 text-slate-600 font-bold text-xs">
+      <span className="inline-flex shrink-0 whitespace-nowrap items-center justify-center h-7 min-w-[2.25rem] px-2 rounded-xl bg-slate-100 text-slate-600 font-bold text-xs">
         #{index + 1}
       </span>
     );
@@ -447,7 +447,6 @@ export const DashboardPage: React.FC = () => {
               to="/matching"
               className="inline-flex items-center gap-2 bg-white text-blue-700 font-bold px-5 py-2.5 rounded-xl text-sm shadow-md hover:bg-blue-50 transition transform hover:-translate-y-0.5"
             >
-              <Sparkles className="w-4 h-4 text-amber-500" />
               <span>Chạy đối soát AI Matching</span>
             </Link>
 

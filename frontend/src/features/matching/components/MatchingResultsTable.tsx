@@ -109,7 +109,7 @@ export const MatchingResultsTable: React.FC<MatchingResultsTableProps> = ({
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-600">
+                    <span className="shrink-0 whitespace-nowrap text-xs font-bold text-slate-600">
                       {idx === 0 ? '🥇 #1' : idx === 1 ? '🥈 #2' : idx === 2 ? '🥉 #3' : `#${idx + 1}`}
                     </span>
                     <h3 className="truncate text-sm font-bold text-slate-900">
