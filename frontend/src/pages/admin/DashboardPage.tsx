@@ -55,13 +55,33 @@ export function AdminDashboardPage() {
     });
   }, [data, sort, planFilter]);
   const ranking = (data?.topTokenEnterprises ?? enterprises).filter((row) => !planFilter || row.subscription?.name === planFilter);
+  const expiringCompanies = useMemo(() => {
+    if (data?.expiringCompanies) {
+      return data.expiringCompanies
+        .filter((row) => !planFilter || row.plan === planFilter)
+        .map((row) => ({ id: row.id, companyName: row.companyName, endsAt: row.endsAt }));
+    }
+    const now = Date.now();
+    const weekAhead = now + 7 * 86400000;
+    return enterprises
+      .filter((row) => {
+        if (!row.id || !row.subscription?.endsAt) return false;
+        const ts = new Date(row.subscription.endsAt).getTime();
+        return ts >= now && ts <= weekAhead;
+      })
+      .map((row) => ({
+        id: row.id!,
+        companyName: row.companyName || row.fullName,
+        endsAt: row.subscription!.endsAt!,
+      }));
+  }, [data?.expiringCompanies, enterprises, planFilter]);
   const selectedCompany = data?.selectedEnterprise?.id === companyId ? data.selectedEnterprise : enterprises.find((row) => row.id === companyId);
   return <div className="space-y-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-2xl font-bold">Dashboard quản trị</h1><p className="mt-1 text-sm text-slate-500">Tổng quan dữ liệu và hoạt động AI toàn hệ thống.</p></div>
       <label className="text-sm font-medium">Khoảng thời gian AI <select aria-label="Khoảng thời gian AI" value={range} onChange={(event) => { const value = event.target.value; if (value === '7d' || value === '30d' || value === 'all') { setRange(value); setPeriod(undefined); setDates(value === 'all' ? { from: '', to: '' } : dashboardDates(value === '30d' ? 30 : 7)); } }} className="ml-2 rounded-lg border border-slate-300 bg-white px-3 py-2"><option value="7d">7 ngày</option><option value="30d">30 ngày</option><option value="all">Tất cả</option></select></label>
     </div>
-    <form className="flex flex-wrap items-end gap-3 text-sm" onSubmit={(e) => { e.preventDefault(); setPeriod(dates); }}><label>Từ ngày<input required type="date" className="ml-2 rounded-lg border p-2" value={dates.from} max={dates.to || undefined} onChange={(e) => setDates({ ...dates, from: e.target.value })} /></label><label>Đến ngày<input required type="date" className="ml-2 rounded-lg border p-2" value={dates.to} min={dates.from || undefined} onChange={(e) => setDates({ ...dates, to: e.target.value })} /></label><button className="rounded-lg bg-blue-700 px-3 py-2 text-white">Áp dụng</button><button type="button" onClick={() => { setRange('7d'); setCompanyId(''); setPlanFilter(''); setPeriod(undefined); setDates(dashboardDates()); }}>Xóa lọc</button></form>
+    <form className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-end gap-3 text-sm" onSubmit={(e) => { e.preventDefault(); setPeriod(dates); }}><label className="flex flex-col sm:block gap-1">Từ ngày<input required type="date" className="sm:ml-2 w-full sm:w-auto rounded-lg border p-2" value={dates.from} max={dates.to || undefined} onChange={(e) => setDates({ ...dates, from: e.target.value })} /></label><label className="flex flex-col sm:block gap-1">Đến ngày<input required type="date" className="sm:ml-2 w-full sm:w-auto rounded-lg border p-2" value={dates.to} min={dates.from || undefined} onChange={(e) => setDates({ ...dates, to: e.target.value })} /></label><button className="min-h-[40px] rounded-lg bg-blue-700 px-3 py-2 text-white">Áp dụng</button><button type="button" className="min-h-[40px] rounded-lg border border-slate-300 px-3 py-2" onClick={() => { setRange('7d'); setCompanyId(''); setPlanFilter(''); setPeriod(undefined); setDates(dashboardDates()); }}>Xóa lọc</button></form>
     <label className="block text-sm font-medium">Lọc danh sách công ty theo gói<select aria-label="Lọc công ty theo gói" value={planFilter} onChange={(event) => { setPlanFilter(event.target.value); setCompanyId(''); }} className="ml-2 rounded-lg border border-slate-300 bg-white px-3 py-2"><option value="">Tất cả</option><option value="FREE">FREE</option><option value="PLUS">PLUS</option></select></label>
     {loading && <div role="status" className={`${panel} py-12 text-center text-slate-500`}>Đang tải thống kê quản trị…</div>}
     {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-red-800">{error}<button onClick={() => setRetry((value) => value + 1)} className="ml-3 rounded-lg border border-red-300 px-3 py-1 font-semibold">Thử lại</button></div>}
@@ -79,7 +99,7 @@ export function AdminDashboardPage() {
 
         <AiCostNotice unknownCalls={data.ai.callsWithoutPrice} missingTokens={data.ai.callsWithoutTokenData} /><AdminUsageCharts ai={data.ai} />
       </section>
-      <section className={panel}><h2 className="text-lg font-bold">Gói sắp hết hạn</h2>{enterprises.filter((row) => row.subscription?.endsAt && new Date(row.subscription.endsAt).getTime() >= Date.now() && new Date(row.subscription.endsAt).getTime() <= Date.now() + 7 * 86400000).map((row) => <Link key={row.id} className="mt-3 block text-sm text-amber-700" to={`/admin/companies?companyId=${row.id}`}>{row.companyName} · {new Date(row.subscription!.endsAt!).toLocaleDateString('vi-VN')}</Link>)}{!enterprises.some((row) => row.subscription?.endsAt && new Date(row.subscription.endsAt).getTime() >= Date.now() && new Date(row.subscription.endsAt).getTime() <= Date.now() + 7 * 86400000) && <p className="mt-3 text-sm text-slate-500">Không có gói hết hạn trong 7 ngày tới.</p>}</section>
+      <section className={panel}><h2 className="text-lg font-bold">Gói sắp hết hạn</h2>{expiringCompanies.map((row) => <Link key={row.id} className="mt-3 block text-sm text-amber-700" to={`/admin/companies?companyId=${row.id}`}>{row.companyName} · {new Date(row.endsAt).toLocaleDateString('vi-VN')}</Link>)}{expiringCompanies.length === 0 && <p className="mt-3 text-sm text-slate-500">Không có gói hết hạn trong 7 ngày tới.</p>}</section>
       <section aria-label="Top 5 token" className={panel}><h2 className="text-lg font-bold">Top 5 doanh nghiệp sử dụng token</h2>
         {ranking.length > 0 && ranking.length < 5 && <p className="mt-1 text-sm text-slate-500">Có {number(ranking.length)} doanh nghiệp phù hợp; bảng xếp hạng hiển thị tối đa 5.</p>}
         {ranking.filter((row) => row.id).sort((a, b) => b.inputTokens + b.outputTokens + (b.thinkingTokens ?? 0) - a.inputTokens - a.outputTokens - (a.thinkingTokens ?? 0)).slice(0, 5).map((row) => {

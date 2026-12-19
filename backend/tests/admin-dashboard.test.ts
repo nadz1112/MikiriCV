@@ -195,4 +195,20 @@ describe('GET /api/admin/dashboard', () => {
       env.AI_OUTPUT_USD_PER_MILLION_TOKENS = output;
     }
   });
+  it('lists expiring companies within 7 days regardless of top-7 activity pagination', async () => {
+    const inThreeDays = new Date(Date.now() + 3 * 86_400_000);
+    const inTenDays = new Date(Date.now() + 10 * 86_400_000);
+    const expiredYesterday = new Date(Date.now() - 86_400_000);
+    db.company.findMany.mockResolvedValue([
+      { ...planFields, id: 'company-expiring', name: 'EduSpring Academy', plan: 'FREE', subscriptionEndsAt: inThreeDays },
+      { ...planFields, id: 'company-later', name: 'Later Corp', plan: 'FREE', subscriptionEndsAt: inTenDays },
+      { ...planFields, id: 'company-expired', name: 'Expired Corp', plan: 'FREE', subscriptionEndsAt: expiredYesterday },
+    ]);
+    const response = await fetch(`${base}?companyPlan=FREE`, { headers: headers() });
+    expect(response.status).toBe(200);
+    const { data } = await response.json();
+    expect(data.expiringCompanies).toEqual([
+      { id: 'company-expiring', companyName: 'EduSpring Academy', plan: 'FREE', endsAt: inThreeDays.toISOString() },
+    ]);
+  });
 });

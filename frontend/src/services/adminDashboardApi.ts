@@ -31,6 +31,7 @@ export interface AdminDashboard {
   companyPagination?: { page: number; limit: number; total: number; totalCompanies: number; compact: boolean };
   selectedEnterprise?: EnterpriseActivity | null;
   topTokenEnterprises?: EnterpriseActivity[];
+  expiringCompanies?: Array<{ id: string; companyName: string; plan: string; endsAt: string }>;
   range: DashboardRange;
   aiUsageSince: string | null;
   overview: { totalUsers: number; activeUsers: number; lockedUsers: number; totalJobs: number; totalCandidates: number; failedCandidates: number; totalMatches: number };
